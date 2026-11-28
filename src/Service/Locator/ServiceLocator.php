@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Locator;
@@ -49,7 +49,7 @@ class ServiceLocator implements LocatorInterface
      * Stores a list of options to be used when instantiating an object
      * with a matching alias.
      *
-     * @param string|array $alias Name of the alias or array to completely overwrite current config.
+     * @param array|string $alias Name of the alias or array to completely overwrite current config.
      * @param array|null $options list of options for the alias
      * @return \CakeDC\Api\Service\Locator\LocatorInterface
      * @throws \RuntimeException When you attempt to configure an existing table instance.
@@ -65,7 +65,7 @@ class ServiceLocator implements LocatorInterface
         if (isset($this->instances[$alias])) {
             throw new RuntimeException(sprintf(
                 'You cannot configure "%s", service has already been constructed.',
-                $alias
+                $alias,
             ));
         }
 
@@ -130,7 +130,7 @@ class ServiceLocator implements LocatorInterface
             if ($options !== [] && !$this->compareOptions($alias, $options)) {
                 throw new RuntimeException(sprintf(
                     'You cannot configure "%s", it already exists in the registry.',
-                    $alias
+                    $alias,
                 ));
             }
 
@@ -149,24 +149,11 @@ class ServiceLocator implements LocatorInterface
             $options['className'] = Inflector::camelize($alias);
         }
 
-        $className = $this->getClassName($alias, $options);
-        $lookupPlugins = Configure::read('Api.serviceLookupPlugins');
         $lookupMode = Configure::read('Api.lookupMode', 'underscore');
-        if ($lookupPlugins === null) {
-            $lookupPlugins = ['CakeDC/Api'];
-        }
-        if (!$className && !str_contains($options['className'], '.')) {
-            foreach ($lookupPlugins as $candidate) {
-                if ($lookupMode === 'dasherize') {
-                    $options['className'] = Inflector::camelize(Inflector::underscore($options['className']));
-                }
-
-                $options['className'] = $candidate . '.' . $options['className'];
-                $className = $this->getClassName($alias, $options);
-                if ($className) {
-                    break;
-                }
-            }
+        $className = $this->lookupClassName($alias, $options);
+        if (!$className && Configure::read('Api.useVersioning')) {
+            // a version without its own class is served by the unversioned class, not the fallback
+            $className = $this->lookupClassName($alias, ['unversioned' => true] + $options);
         }
         if ($className) {
             if ($lookupMode === 'dasherize') {
@@ -195,6 +182,58 @@ class ServiceLocator implements LocatorInterface
     }
 
     /**
+     * Whether the service has a class of its own for the version, such as `Service/v2/ArticlesService`.
+     *
+     * Without one, get() serves the version with the unversioned class, or with the fallback service.
+     *
+     * @param string $alias The service name.
+     * @param string $version The version with its prefix, such as `v2`.
+     * @return bool
+     */
+    public function hasVersionedClass(string $alias, string $version): bool
+    {
+        if (!Configure::read('Api.useVersioning')) {
+            return false;
+        }
+        $alias = Inflector::camelize($alias);
+        $options = ['version' => $version] + ($this->config[$alias] ?? []);
+        if (empty($options['className'])) {
+            $options['className'] = $alias;
+        }
+
+        return $this->lookupClassName($alias, $options) !== null;
+    }
+
+    /**
+     * Finds the service class in the application, then in the lookup plugins.
+     *
+     * @param string $alias The alias name you want to get.
+     * @param array $options Method options array.
+     * @return string|null
+     */
+    protected function lookupClassName(string $alias, array $options): ?string
+    {
+        $className = $this->getClassName($alias, $options);
+        if ($className || str_contains($options['className'], '.')) {
+            return $className;
+        }
+        $lookupMode = Configure::read('Api.lookupMode', 'underscore');
+        foreach (Configure::read('Api.serviceLookupPlugins') ?? ['CakeDC/Api'] as $candidate) {
+            if ($lookupMode === 'dasherize') {
+                $options['className'] = Inflector::camelize(Inflector::underscore($options['className']));
+            }
+
+            $options['className'] = $candidate . '.' . $options['className'];
+            $className = $this->getClassName($alias, $options);
+            if ($className) {
+                return $className;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Gets the method class name.
      *
      * @param string $alias The alias name you want to get.
@@ -203,18 +242,19 @@ class ServiceLocator implements LocatorInterface
      */
     protected function getClassName(string $alias, array $options = []): ?string
     {
-        $useVersions = Configure::read('Api.useVersioning');
-        if ($useVersions) {
+        $version = '';
+        if (Configure::read('Api.useVersioning') && empty($options['unversioned'])) {
             $versionPrefix = Configure::read('Api.versionPrefix');
             if (empty($versionPrefix)) {
                 $versionPrefix = 'v';
             }
-            if (empty($options['version'])) {
-                $options['version'] = $versionPrefix . Configure::read('Api.defaultVersion');
+            $defaultVersion = (string)Configure::read('Api.defaultVersion');
+            if (empty($options['version']) && $defaultVersion !== '') {
+                $options['version'] = $versionPrefix . $defaultVersion;
             }
-            $version = '/' . $options['version'];
-        } else {
-            $version = '';
+            if (!empty($options['version'])) {
+                $version = '/' . $options['version'];
+            }
         }
         if (empty($options['className'])) {
             $options['className'] = Inflector::camelize($alias);
@@ -229,7 +269,7 @@ class ServiceLocator implements LocatorInterface
      * @param array $options The alias to check for.
      * @return \CakeDC\Api\Service\Service
      */
-    protected function create(array $options): \CakeDC\Api\Service\Service
+    protected function create(array $options): Service
     {
         return new $options['className']($options);
     }
@@ -281,7 +321,7 @@ class ServiceLocator implements LocatorInterface
         unset(
             $this->instances[$alias],
             $this->config[$alias],
-            $this->fallbacked[$alias]
+            $this->fallbacked[$alias],
         );
     }
 

@@ -12,11 +12,12 @@
 * Index query since-limit Pagination support (twitter style)
 * Self documentation using OPTIONS service method.
 * HATEOAS partially done support.
-* Raw, JSON (plain and JSend), XML Rendering of response output. Custom renderers supported
+* Raw, JSON (plain and JSend), XML, File and Flysystem Rendering of response output. Custom renderers supported
 * CORS Cross-Origin Resource Sharing (extension provided)
 
 * Any action could be library driven or execute custom user code stored in separate class.
-* Auth done as custom Autenticate+Authorize system based on cakephp AuthComponent but for auth Services and Actions.
+* Auth through the cakephp/authentication and cakephp/authorization middleware, with RBAC rules.
+* Bulk add, edit and delete with the collection actions.
 
 
 ## Extensions
@@ -26,7 +27,6 @@
 * CrudRelations
 * Nested
 * Filter
-* FilterParameter
 * CursorPaginate
 * Paginate
 * ExtendedSort
@@ -43,9 +43,7 @@
 
 # LIST DESIRED FEATURES 
 
-* Bulk Inserts
 * HATEOAS (we already have EntityDescriptionInterface and EntityLabelsInterface).
 * Rate Limiting and throttling extension
-* File Storage api
-* Migrate to middleware system
+* File Storage api (the File and Flysystem renderers already send files)
 

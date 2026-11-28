@@ -33,7 +33,7 @@ CREATE TABLE `posts` (
 ### Success request.
 
 ```bash
-curl -i https://myapi.com/api/blogs?limit=1
+curl -i https://myapi.com/api/blogs?limit=4
 ```
 
 ```json
@@ -103,7 +103,7 @@ curl -i https://myapi.com/api/blogs/9999
 ```json
 {
     "status": "error",
-    "message": "Record not found in table \"blogs\"",
+    "message": "Record not found in table `blogs`.",
     "code": 404,
     "data": null
 }
@@ -154,7 +154,7 @@ curl --data "description=Jorge best blog" https://myapi.com/api/blogs/25
 ```json
 {
     "status": "error",
-    "message": "A route matching \"\/blogs\/26\" could not be found.",
+    "message": "A route matching `\/blogs\/25` could not be found.",
     "code": 404
 }
 ```
@@ -202,7 +202,7 @@ curl -X DELETE https://myapi.com/api/blogs/9999
 ```json
 {
     "status": "error",
-    "message": "Record not found in table \"blogs\"",
+    "message": "Record not found in table `blogs`.",
     "code": 404,
     "data": null
 }
@@ -248,6 +248,9 @@ curl -i https://myapi.com/api/blogs/1/posts
 
 ### Failed auth request
 
+A request that no rule of `config/api_permissions.php` allows is answered with code 403.
+With the rule of the shipped `api_permissions.php.default` every request is allowed, also with a wrong token.
+
 ```bash
 curl -i https://myapi.com/api/blogs/1/posts?token=WrongToken
 ```
@@ -256,7 +259,7 @@ curl -i https://myapi.com/api/blogs/1/posts?token=WrongToken
 {
 
     "status": "error",
-    "message": "Unauthenticated",
+    "message": "Forbidden authorization request",
     "code": 403,
     "data": null
 }

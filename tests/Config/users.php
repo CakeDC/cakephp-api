@@ -1,14 +1,18 @@
 <?php
 declare(strict_types=1);
 
+use Authorization\Exception\ForbiddenException;
+use Authorization\Exception\MissingIdentityException;
+use CakeDC\Users\Loader\AuthorizationServiceLoader;
+
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 $config = [
@@ -106,13 +110,13 @@ $config = [
         ],
         'Authorization' => [
             'enable' => true,
-            'serviceLoader' => \CakeDC\Users\Loader\AuthorizationServiceLoader::class,
+            'serviceLoader' => AuthorizationServiceLoader::class,
         ],
         'AuthorizationMiddleware' => [
             'unauthorizedHandler' => [
                 'exceptions' => [
-                    'MissingIdentityException' => \Authorization\Exception\MissingIdentityException::class,
-                    'ForbiddenException' => \Authorization\Exception\ForbiddenException::class,
+                    'MissingIdentityException' => MissingIdentityException::class,
+                    'ForbiddenException' => ForbiddenException::class,
                 ],
                 'className' => 'Authorization.CakeRedirect',
                 'url' => [
@@ -151,8 +155,6 @@ $config = [
         // ],
     ],
     'OAuth' => ['path' => null],
-    // robthree/twofactorauth 1.x has no Algorithm enum, so the CakeDC/Users default is null
-    'OneTimePasswordAuthenticator' => ['algorithm' => 'sha1'],
 ];
 
 return $config;

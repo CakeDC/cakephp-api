@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 /**
@@ -22,7 +22,7 @@ declare(strict_types=1);
  * @copyright     Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
  * @link          http://cakephp.org CakePHP(tm) Project
  * @since         0.10.0
- * @license       http://www.opensource.org/licenses/mit-license.php MIT License
+ * @license       https://www.opensource.org/licenses/mit-license.php MIT License
  */
 
 namespace CakeDC\Api\Service\Auth;
@@ -37,6 +37,9 @@ use CakeDC\Api\Service\Action\Action;
 /**
  * Class Auth
  *
+ * @deprecated 14.0.0 Not part of the request lifecycle: the allow list is never read. Access is decided by the
+ *   AuthenticationMiddleware and the RBAC rules in api_permissions.php (`bypassAuth` for public endpoints).
+ *   Will be removed in 15.0.0.
  * @package CakeDC\Api\Service\Auth
  */
 class Auth
@@ -85,6 +88,9 @@ class Auth
         'identityAttribute' => 'identity',
     ];
 
+    /**
+     * @var mixed
+     */
     protected $registry;
 
     /**
@@ -162,7 +168,7 @@ class Auth
      * $this->Auth->allow('view');
      * $this->Auth->allow(['edit', 'add']);
      *
-     * @param string|array $actions Controller action name or array of actions
+     * @param array|string $actions Controller action name or array of actions
      * @return void
      */
     public function allow($actions): void
@@ -185,7 +191,7 @@ class Auth
      * ```
      * to remove all items from the allowed list
      *
-     * @param string|array|null $actions Controller action name or array of actions
+     * @param array|string|null $actions Controller action name or array of actions
      * @return void
      */
     public function deny($actions = null): void

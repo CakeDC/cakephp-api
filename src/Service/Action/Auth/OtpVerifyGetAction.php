@@ -2,19 +2,19 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Auth;
 
-use Cake\Datasource\EntityInterface;
 use CakeDC\Users\Controller\Traits\CustomUsersTableTrait;
+use Exception;
 
 /**
  * Class LoginAction
@@ -37,11 +37,9 @@ class OtpVerifyGetAction extends OtpVerifyAction
         // showing QR-code until shared secret is verified
         if (!$secretVerified) {
             $this->refuseEnrollmentIf($this->hasWebauthnCredential($user));
-            // onVerifyGetSecret() takes an array, and the identity is an entity that hides `secret`
-            $userData = $user instanceof EntityInterface ? ['secret' => $user->get('secret')] + $user->toArray() : (array)$user;
-            $secret = $this->onVerifyGetSecret($userData);
+            $secret = $this->onVerifyGetSecret($user);
             if (empty($secret)) {
-                throw new \Exception('Secret generation issue, please try again');
+                throw new Exception('Secret generation issue, please try again');
             }
             $secretDataUri = $this->getQRCodeImageAsDataUri($user['email'], $secret);
 
@@ -58,10 +56,10 @@ class OtpVerifyGetAction extends OtpVerifyAction
     /**
      * onVerifyGetSecret
      *
-     * @param array $user User.
+     * @param \Cake\Datasource\EntityInterface|array $user The identity, usually the user entity.
      * @return string
      */
-    protected function onVerifyGetSecret(array $user): string
+    protected function onVerifyGetSecret($user): string
     {
         if (isset($user['secret']) && $user['secret']) {
             return $user['secret'];
@@ -74,10 +72,10 @@ class OtpVerifyGetAction extends OtpVerifyAction
                 ->set(['secret' => $secret])
                 ->where(['id' => $user['id']]);
             $query->execute();
-        } catch (\Exception) {
+        } catch (Exception) {
             $message = __d('cake_d_c/api', 'Could not verify, please try again');
 
-            throw new \Exception($message);
+            throw new Exception($message);
         }
 
         return $secret;

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service;
@@ -19,6 +19,8 @@ use CakeDC\Api\Service\Auth\TwoFactorAuthentication\DefaultWebauthn2fAuthenticat
 use CakeDC\Api\Service\Auth\TwoFactorAuthentication\OneTimePasswordAuthenticationCheckerFactory;
 use CakeDC\Api\Service\Auth\TwoFactorAuthentication\Webauthn2fAuthenticationCheckerFactory;
 use CakeDC\Api\TestSuite\TestCase;
+use InvalidArgumentException;
+use stdClass;
 
 /**
  * Unit tests for the 2FA authentication checkers and their factories.
@@ -105,8 +107,8 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function testOtpFactoryRejectsInvalidChecker(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        Configure::write('Api.OneTimePasswordAuthenticator.checker', \stdClass::class);
+        $this->expectException(InvalidArgumentException::class);
+        Configure::write('Api.OneTimePasswordAuthenticator.checker', stdClass::class);
         (new OneTimePasswordAuthenticationCheckerFactory())->build();
     }
 
@@ -120,8 +122,8 @@ class TwoFactorAuthenticationTest extends TestCase
 
     public function testWebauthnFactoryRejectsInvalidChecker(): void
     {
-        $this->expectException(\InvalidArgumentException::class);
-        Configure::write('Api.Webauthn2fa.checker', \stdClass::class);
+        $this->expectException(InvalidArgumentException::class);
+        Configure::write('Api.Webauthn2fa.checker', stdClass::class);
         (new Webauthn2fAuthenticationCheckerFactory())->build();
     }
 }

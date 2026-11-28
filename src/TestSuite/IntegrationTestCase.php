@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\TestSuite;
@@ -17,6 +17,7 @@ use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
 use Cake\ORM\TableRegistry;
 use Cake\TestSuite\IntegrationTestTrait;
+use Cake\TestSuite\TestCase;
 use Cake\Utility\Hash;
 use Cake\View\Exception\MissingTemplateException;
 use CakeDC\Api\Service\ServiceRegistry;
@@ -26,7 +27,7 @@ use CakeDC\Api\Service\ServiceRegistry;
  *
  * @package CakeDC\Api\TestSuite
  */
-class IntegrationTestCase extends \Cake\TestSuite\TestCase
+class IntegrationTestCase extends TestCase
 {
     use IntegrationTestTrait;
 
@@ -94,9 +95,7 @@ class IntegrationTestCase extends \Cake\TestSuite\TestCase
      */
     protected function userToken(?string $userId = null): mixed
     {
-        if ($userId === null) {
-            $userId = $this->getDefaultUser();
-        }
+        $userId ??= $this->getDefaultUser();
         $Users = TableRegistry::getTableLocator()->get('CakeDC/Users.Users');
         if ($userId) {
             $user = $Users->find()
@@ -126,7 +125,7 @@ class IntegrationTestCase extends \Cake\TestSuite\TestCase
         string $method,
         $data = [],
         ?string $userId = null,
-        array $headers = []
+        array $headers = [],
     ): void {
         ServiceRegistry::getServiceLocator()->clear();
         $userToken = $this->userToken($userId);
@@ -225,9 +224,7 @@ class IntegrationTestCase extends \Cake\TestSuite\TestCase
      */
     public function assertStatus(int $code, ?string $message = null): void
     {
-        if ($message === null) {
-            $message = sprintf('Status code %d does not match', $code);
-        }
+        $message ??= sprintf('Status code %d does not match', $code);
         $this->assertResponseCode($code, $message);
     }
 

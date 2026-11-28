@@ -2,18 +2,19 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2010 - 2019, Cake Development Corporation (https://www.cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2010 - 2018, Cake Development Corporation (https://www.cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Rbac\Permissions;
 
 use Cake\Core\Configure;
+use Exception;
 use Psr\Log\LogLevel;
 
 /**
@@ -59,7 +60,7 @@ class ApiConfigProvider extends AbstractProvider
         try {
             Configure::load($key, 'default');
             $permissions = Configure::read('CakeDC/Auth.api_permissions');
-        } catch (\Exception) {
+        } catch (Exception) {
             $msg = sprintf('Missing configuration file: "config/%s.php". Using default permissions', $key);
             $this->log($msg, LogLevel::WARNING);
         }

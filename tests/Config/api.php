@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 use Authentication\Middleware\AuthenticationMiddleware;
@@ -20,6 +20,9 @@ use Cake\Utility\Hash;
 use CakeDC\Api\ApiInitializer;
 use CakeDC\Api\Middleware\ParseApiRequestMiddleware;
 use CakeDC\Api\Middleware\ProcessApiRequestMiddleware;
+use CakeDC\Api\Service\Auth\TwoFactorAuthentication\DefaultOneTimePasswordAuthenticationChecker;
+use CakeDC\Api\Service\Auth\TwoFactorAuthentication\DefaultWebauthn2fAuthenticationChecker;
+use CakeDC\Api\Service\FallbackService;
 
 Configure::write('Api', []);
 $config = Configure::read('Test.Api.Config');
@@ -29,7 +32,7 @@ if (empty($config)) {
         'Api' => [
             'renderer' => 'CakeDC/Api.JSend',
             'parser' => 'CakeDC/Api.Form',
-            'ServiceFallback' => \CakeDC\Api\Service\FallbackService::class,
+            'ServiceFallback' => FallbackService::class,
 
             '2fa' => [
                 'enabled' => false,
@@ -37,10 +40,10 @@ if (empty($config)) {
 
             'OneTimePasswordAuthenticator' => [
                 'login' => false,
-                'checker' => \CakeDC\Api\Service\Auth\TwoFactorAuthentication\DefaultOneTimePasswordAuthenticationChecker::class,
+                'checker' => DefaultOneTimePasswordAuthenticationChecker::class,
             ],
             'Webauthn2fa' => [
-                'checker' => \CakeDC\Api\Service\Auth\TwoFactorAuthentication\DefaultWebauthn2fAuthenticationChecker::class,
+                'checker' => DefaultWebauthn2fAuthenticationChecker::class,
                 'localhost' => [
                     'enabled' => false,
                     'appName' => 'apilocal',
@@ -55,7 +58,7 @@ if (empty($config)) {
                 ],
                 'RefreshToken' => [
                     'lifetime' => 14 * 86400,
-                    'secret' => 'this is a long secret, that must be longer than 512 bits if not an exception will be thrown',
+                    'secret' => 'this is another long secret for refresh tokens, also longer than 512 bits, or an exception is thrown',
                 ],
             ],
 
@@ -103,6 +106,12 @@ if (empty($config)) {
 $auth = Configure::read('Test.Api.Auth');
 if (!empty($auth)) {
     $config['Api']['Auth'] = $auth;
+}
+
+// tests can replace middleware options, for example the authorization service provider
+$middleware = Configure::read('Test.Api.Middleware');
+if (!empty($middleware)) {
+    $config['Api']['Middleware'] = Hash::merge($config['Api']['Middleware'], $middleware);
 }
 
 $serviceOptions = Configure::read('Test.Api.Service');

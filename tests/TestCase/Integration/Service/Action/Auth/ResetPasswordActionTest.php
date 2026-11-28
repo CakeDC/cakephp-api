@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Auth;
@@ -80,5 +80,80 @@ class ResetPasswordActionTest extends IntegrationTestCase
         $this->sendRequest('/auth/login', 'POST', ['username' => 'user-1', 'password' => 'new-password']);
         $result = $this->getJsonResponse();
         $this->assertSuccess($result);
+    }
+
+    public function testMissingTokenFailsValidation(): void
+    {
+        $this->sendRequest('/auth/reset_password', 'POST', ['password' => 'new-password', 'password_confirm' => 'new-password']);
+        $result = $this->getJsonResponse();
+        $this->assertSame('error', $result['status']);
+        $this->assertErrorMessage($result, 'Validation failed');
+    }
+
+    public function testPasswordMismatchFailsValidation(): void
+    {
+        $this->sendRequest('/auth/reset_password', 'POST', [
+            'token' => 'ae93ddbe32664ce7927cf0c5c5a5e59d',
+            'password' => 'new-password',
+            'password_confirm' => 'other-password',
+        ]);
+        $result = $this->getJsonResponse();
+        $this->assertSame('error', $result['status']);
+        $this->assertErrorMessage($result, 'Validation failed');
+        $this->assertPasswordUnchanged();
+    }
+
+    public function testUnknownTokenIsRejected(): void
+    {
+        $this->sendRequest('/auth/reset_password', 'POST', [
+            'token' => 'no-such-token',
+            'password' => 'new-password',
+            'password_confirm' => 'new-password',
+        ]);
+        $result = $this->getJsonResponse();
+        $this->assertSame('error', $result['status']);
+        $this->assertErrorMessage($result, 'Invalid token or user account already validated');
+        $this->assertPasswordUnchanged();
+    }
+
+    public function testExpiredTokenIsRejected(): void
+    {
+        // user-2's token expired in 2015
+        $this->sendRequest('/auth/reset_password', 'POST', [
+            'token' => '6614f65816754310a5f0553436dd89e9',
+            'password' => 'new-password',
+            'password_confirm' => 'new-password',
+        ]);
+        $result = $this->getJsonResponse();
+        $this->assertSame('error', $result['status']);
+        $this->assertErrorMessage($result, 'Token already expired');
+
+        $this->sendRequest('/auth/login', 'POST', ['username' => 'user-2', 'password' => 'new-password']);
+        $this->assertSame('error', $this->getJsonResponse()['status']);
+    }
+
+    public function testTokenCannotBeReusedAfterReset(): void
+    {
+        $token = 'ae93ddbe32664ce7927cf0c5c5a5e59d';
+        $this->sendRequest('/auth/reset_password', 'POST', ['token' => $token, 'password' => 'new-password', 'password_confirm' => 'new-password']);
+        $this->assertSuccess($this->getJsonResponse());
+
+        // a reset token is single use: replaying it must not change the password again
+        $this->sendRequest('/auth/reset_password', 'POST', ['token' => $token, 'password' => 'second-password', 'password_confirm' => 'second-password']);
+        $this->assertSame('error', $this->getJsonResponse()['status']);
+
+        $this->sendRequest('/auth/login', 'POST', ['username' => 'user-1', 'password' => 'new-password']);
+        $this->assertSuccess($this->getJsonResponse());
+    }
+
+    /**
+     * Asserts user-1 can still log in with the fixture password.
+     *
+     * @return void
+     */
+    protected function assertPasswordUnchanged(): void
+    {
+        $this->sendRequest('/auth/login', 'POST', ['username' => 'user-1', 'password' => '12345']);
+        $this->assertSuccess($this->getJsonResponse());
     }
 }

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Auth;
@@ -22,6 +22,7 @@ use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Action\Action;
 use CakeDC\Users\Controller\Traits\LoginTrait;
 use CakeDC\Users\Exception\UserNotFoundException;
+use Override;
 
 /**
  * Class LoginAction
@@ -43,7 +44,7 @@ class LoginAction extends Action
      * @param array $config Configuration options passed to the constructor
      * @return void
      */
-    #[\Override]
+    #[Override]
     public function initialize(array $config): void
     {
         if (isset($config['identifiedField'])) {
@@ -53,7 +54,6 @@ class LoginAction extends Action
             $this->passwordField = $config['passwordField'];
         }
         parent::initialize($config);
-        $this->Auth->allow($this->getName());
     }
 
     /**
@@ -61,7 +61,7 @@ class LoginAction extends Action
      *
      * @return bool
      */
-    #[\Override]
+    #[Override]
     public function validates(): bool
     {
         $validator = new Validator();
@@ -87,7 +87,7 @@ class LoginAction extends Action
     public function execute(): mixed
     {
         $socialLogin = false;
-        $user = $this->Auth->getIdentity();
+        $user = $this->getIdentity();
 
         if ($user instanceof IdentityInterface) {
             $user = $user->getOriginalData();
@@ -132,7 +132,7 @@ class LoginAction extends Action
      *
      * @return array
      */
-    #[\Override]
+    #[Override]
     protected function authConfig(): array
     {
         return Hash::merge(parent::authConfig(), [

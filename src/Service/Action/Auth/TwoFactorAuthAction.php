@@ -2,17 +2,18 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Auth;
 
+use Cake\Datasource\EntityInterface;
 use CakeDC\Api\Service\Action\Action;
 use CakeDC\Users\Controller\Traits\CustomUsersTableTrait;
 
@@ -34,18 +35,17 @@ class TwoFactorAuthAction extends Action
      */
     public function execute(): array
     {
-        $user = $this->getIdentity();
-        // keys of every domain count, and a verified secret counts as OTP
-        $hasWebauthn = $this->hasWebauthnCredential($user);
-        $hasOtp = $this->hasVerifiedOtp($user);
-        $user = $user->toArray();
+        $identity = $this->getIdentity();
+        $hasWebauthn = $this->hasWebauthnCredential($identity);
+        $hasOtp = $this->hasVerifiedOtp($identity);
+        $user = $identity instanceof EntityInterface ? $identity->toArray() : (array)$identity;
 
         return [
             'hasRegistered2fa' => $hasWebauthn && $hasOtp,
             'hasOtp' => $hasOtp,
             'hasWebauthn' => $hasWebauthn,
-            'enabledWebauthn' => $this->isEnabledWebauthn2faAuthentication((array)$user),
-            'enabledOtp' => $this->isEnabledOneTimePasswordAuthentication((array)$user),
+            'enabledWebauthn' => $this->isEnabledWebauthn2faAuthentication($user),
+            'enabledOtp' => $this->isEnabledOneTimePasswordAuthentication($user),
         ];
     }
 }

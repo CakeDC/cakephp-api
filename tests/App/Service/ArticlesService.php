@@ -2,19 +2,21 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\App\Service;
 
 use CakeDC\Api\Service\FallbackService;
 use CakeDC\Api\Test\App\DI\Service\TestService;
+use CakeDC\Api\Test\App\Service\Action\FeaturedAction;
+use Override;
 
 class ArticlesService extends FallbackService
 {
@@ -25,7 +27,7 @@ class ArticlesService extends FallbackService
         'featured' => ['method' => ['GET'], 'path' => 'featured'],
     ];
 
-    #[\Override]
+    #[Override]
     public function initialize(): void
     {
         parent::initialize();
@@ -36,7 +38,7 @@ class ArticlesService extends FallbackService
             'path' => 'data',
         ]);
 
-        $this->mapAction('featured', \CakeDC\Api\Test\App\Service\Action\FeaturedAction::class, [
+        $this->mapAction('featured', FeaturedAction::class, [
             'method' => ['GET'],
             'path' => 'featured',
         ]);

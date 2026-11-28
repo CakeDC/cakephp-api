@@ -2,20 +2,23 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Transformer;
 
+use Cake\I18n\Date;
 use Cake\I18n\DateTime;
 use Cake\ORM\Entity;
 use CakeDC\Api\TestSuite\TestCase;
+use DateTime as NativeDateTime;
+use stdClass;
 
 /**
  * Unit tests for the transformer helper methods.
@@ -50,7 +53,7 @@ class AbstractTransformerTest extends TestCase
 
     public function testGetFromObjectProperty(): void
     {
-        $obj = new \stdClass();
+        $obj = new stdClass();
         $obj->title = 'Hello';
         $this->assertSame('Hello', $this->transformer->exposedGet($obj, 'title'));
     }
@@ -90,7 +93,7 @@ class AbstractTransformerTest extends TestCase
 
     public function testTimestampPhpDateTime(): void
     {
-        $date = new \DateTime('2024-02-20 08:30:00');
+        $date = new NativeDateTime('2024-02-20 08:30:00');
         $result = $this->transformer->exposedTimestamp($date);
         $this->assertIsString($result);
         $this->assertStringStartsWith('2024-02-20T08:30:00', $result);
@@ -101,6 +104,21 @@ class AbstractTransformerTest extends TestCase
         $result = $this->transformer->exposedTimestamp('2024-03-01 12:00:00');
         $this->assertIsString($result);
         $this->assertStringStartsWith('2024-03-01', $result);
+    }
+
+    public function testTimestampCakeDate(): void
+    {
+        $result = $this->transformer->exposedTimestamp(new Date('2024-05-06'));
+        $this->assertIsString($result);
+        $this->assertStringStartsWith('2024-05-06T00:00:00', $result);
+    }
+
+    public function testTimestampUnsupportedTypeReturnsNull(): void
+    {
+        // integers (e.g. unix timestamps), arrays and other objects are not formatted
+        $this->assertNull($this->transformer->exposedTimestamp(1700000000));
+        $this->assertNull($this->transformer->exposedTimestamp(['2024-01-01']));
+        $this->assertNull($this->transformer->exposedTimestamp(new stdClass()));
     }
 
     public function testTimestampInvalidStringReturnsNull(): void

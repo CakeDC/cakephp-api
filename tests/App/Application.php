@@ -12,7 +12,7 @@ declare(strict_types=1);
  * @copyright Copyright (c) Cake Software Foundation, Inc. (http://cakefoundation.org)
  * @link      http://cakephp.org CakePHP(tm) Project
  * @since     3.3.0
- * @license   http://www.opensource.org/licenses/mit-license.php MIT License
+ * @license   https://www.opensource.org/licenses/mit-license.php MIT License
  */
 
 namespace CakeDC\Api\Test\App;
@@ -24,9 +24,11 @@ use Cake\Http\BaseApplication;
 use Cake\Http\MiddlewareQueue;
 use Cake\Routing\Middleware\AssetMiddleware;
 use Cake\Routing\Middleware\RoutingMiddleware;
+use Cake\Routing\RouteBuilder;
 use CakeDC\Api\Middleware\ContainerInjectorMiddleware;
 use CakeDC\Api\Service\ServiceRegistry;
 use CakeDC\Api\Test\App\DI\Service\TestService;
+use Override;
 
 /**
  * Application setup class.
@@ -36,7 +38,7 @@ use CakeDC\Api\Test\App\DI\Service\TestService;
  */
 class Application extends BaseApplication
 {
-    #[\Override]
+    #[Override]
     public function bootstrap(): void
     {
         parent::bootstrap();
@@ -50,7 +52,7 @@ class Application extends BaseApplication
         ]);
     }
 
-    #[\Override]
+    #[Override]
     public function pluginBootstrap(): void
     {
         parent::pluginBootstrap();
@@ -86,8 +88,8 @@ class Application extends BaseApplication
     /**
      * @inheritDoc
      */
-    #[\Override]
-    public function routes(\Cake\Routing\RouteBuilder $routes): void
+    #[Override]
+    public function routes(RouteBuilder $routes): void
     {
         $middlewares = Configure::read('Api.Middleware');
         foreach ($middlewares as $alias => $middleware) {

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Extension;
@@ -28,6 +28,7 @@ use Cake\ORM\Table;
 use Cake\Utility\Inflector;
 use CakeDC\Api\Rbac\ApiRbac;
 use CakeDC\Api\Service\Action\CrudAction;
+use CakeDC\Api\Service\Service;
 
 /**
  * Class CrudRelationsExtension
@@ -101,7 +102,7 @@ class CrudRelationsExtension extends Extension implements EventListenerInterface
      * Checks if endpoint returns additional associations.
      *
      * @param \CakeDC\Api\Service\Action\CrudAction $action A CrudAction instance.
-     * @return false|array
+     * @return array|false
      */
     protected function includeAssociations(CrudAction $action): false|array
     {
@@ -162,7 +163,10 @@ class CrudRelationsExtension extends Extension implements EventListenerInterface
             ->map(fn(string $name): string => Inflector::camelize($name))
             ->toArray();
         // embed only the associations whose service the current user may access
-        $tables = array_values(array_filter($tables, fn($name): bool => $this->isRelationAccessible($action, (string)$name)));
+        $tables = array_values(array_filter(
+            $tables,
+            fn($name): bool => $this->isRelationAccessible($action, (string)$name),
+        ));
         if ($tables === []) {
             return $query;
         }
@@ -197,11 +201,11 @@ class CrudRelationsExtension extends Extension implements EventListenerInterface
         }
         // a nested service keeps the request from before authorization; the root service has the current one
         $service = $action->getService();
-        while ($service->getParentService() instanceof \CakeDC\Api\Service\Service) {
+        while ($service->getParentService() instanceof Service) {
             $service = $service->getParentService();
         }
         $request = $service->getRequest();
-        $authorization = $request instanceof \Cake\Http\ServerRequest ? $request->getAttribute('authorization') : null;
+        $authorization = $request?->getAttribute('authorization');
         if (!$authorization instanceof AuthorizationServiceInterface) {
             Log::debug(sprintf('CrudRelations embeds %s without a permission check: no authorization service', $path), [
                 'scope' => ['api'],
@@ -226,7 +230,7 @@ class CrudRelationsExtension extends Extension implements EventListenerInterface
         $table = $action->getTable();
         foreach (explode('.', $path) as $name) {
             $association = $table->associations()->get($name);
-            if (!$association instanceof \Cake\ORM\Association) {
+            if (!$association instanceof Association) {
                 // an unknown association fails later, as before
                 return true;
             }

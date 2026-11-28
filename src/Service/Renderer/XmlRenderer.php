@@ -2,25 +2,28 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Renderer;
 
+use Cake\Chronos\Chronos;
+use Cake\Chronos\ChronosDate;
+use Cake\Chronos\ChronosTime;
 use Cake\Collection\Collection;
 use Cake\Core\Configure;
 use Cake\Datasource\EntityInterface;
 use Cake\Datasource\ResultSetInterface;
-use Cake\I18n\DateTime;
 use Cake\Utility\Xml;
 use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Action\Result;
+use DateTimeInterface;
 use Exception;
 
 /**
@@ -81,6 +84,8 @@ class XmlRenderer extends BaseRenderer
     {
         if (is_array($content) || $content instanceof Collection || $content instanceof ResultSetInterface) {
             $data = $this->array($content);
+        } elseif ($this->formatDate($content) !== null) {
+            $data = ['value' => $this->formatDate($content)];
         } elseif (is_object($content)) {
             $data = $this->object($content);
         } else {
@@ -105,12 +110,10 @@ class XmlRenderer extends BaseRenderer
             $data = $data->toArray();
         }
         foreach ($data as $name => $value) {
-            if ($value instanceof \DateTime) {
+            $date = $this->formatDate($value);
+            if ($date !== null) {
                 $property = [];
-                $property['@'] = $value->format(\DateTime::ISO8601);
-            } elseif ($value instanceof DateTime) {
-                $property = [];
-                $property['@'] = $value->toIso8601String();
+                $property['@'] = $date;
             } elseif (is_object($value)) {
                 $property = $this->object($value);
             } elseif (is_array($value)) {
@@ -131,7 +134,7 @@ class XmlRenderer extends BaseRenderer
     /**
      * Formats an array as an XML node.
      *
-     * @param array|\Cake\Collection\Collection $data The array to process.
+     * @param \Cake\Collection\Collection|array $data The array to process.
      * @return array
      */
     protected function array($data): array
@@ -144,7 +147,11 @@ class XmlRenderer extends BaseRenderer
         foreach ($data as $name => $value) {
             $item = [];
             $item['@key'] = $name;
-            if (is_object($value)) {
+            $date = $this->formatDate($value);
+            if ($date !== null) {
+                $item = [];
+                $item['@'] = $date;
+            } elseif (is_object($value)) {
                 $item = $this->object($value);
             } elseif (is_array($value)) {
                 $item = $this->array($value);
@@ -161,9 +168,33 @@ class XmlRenderer extends BaseRenderer
     }
 
     /**
+     * Formats a date or time value as a string.
+     *
+     * @param mixed $value The value to process.
+     * @return string|null The formatted value, or null when the value is not a date or time.
+     */
+    protected function formatDate(mixed $value): ?string
+    {
+        if ($value instanceof Chronos) {
+            return $value->toIso8601String();
+        }
+        if ($value instanceof DateTimeInterface) {
+            return $value->format(DateTimeInterface::ATOM);
+        }
+        if ($value instanceof ChronosDate) {
+            return $value->format('Y-m-d');
+        }
+        if ($value instanceof ChronosTime) {
+            return $value->format('H:i:s');
+        }
+
+        return null;
+    }
+
+    /**
      * Encoded object as xml.
      *
-     * @param array|object $data Encoded data.
+     * @param object|array $data Encoded data.
      * @return string
      */
     protected function encode(object|array $data): string

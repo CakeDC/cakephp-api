@@ -2,18 +2,19 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action;
 
 use Cake\Core\Configure;
+use Cake\Utility\Hash;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\Test\Settings;
 use CakeDC\Api\TestSuite\IntegrationTestCase;
@@ -62,7 +63,7 @@ class PostsCrudTest extends IntegrationTestCase
         $result = $this->getJsonResponse();
         $this->assertSuccess($result);
         $this->assertCount(4, $result['data']);
-        $this->assertSame([1, 2, 3, 4], \Cake\Utility\Hash::extract($result['data'], '{n}.id'));
+        $this->assertSame([1, 2, 3, 4], Hash::extract($result['data'], '{n}.id'));
     }
 
     public function testView(): void

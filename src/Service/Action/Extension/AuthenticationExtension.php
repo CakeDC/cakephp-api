@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2018, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2018, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Extension;
@@ -22,13 +22,16 @@ use Cake\Event\Event;
 use Cake\Event\EventListenerInterface;
 use Cake\Utility\Hash;
 use CakeDC\Api\Service\Action\Action;
+use CakeDC\Api\Service\Action\ExtensionRegistry;
 use Exception;
 use RuntimeException;
 
 /**
- * Class UserFormattingExtension
+ * Class AuthenticationExtension
  *
- * @package CakeDC\Api\Service\Action\Extension\Auth
+ * @deprecated 14.0.0 Authentication runs in the AuthenticationMiddleware of `Api.Middleware`; this extension
+ *   duplicates it per action. Will be removed in 15.0.0.
+ * @package CakeDC\Api\Service\Action\Extension
  */
 class AuthenticationExtension extends Extension implements EventListenerInterface
 {
@@ -54,6 +57,20 @@ class AuthenticationExtension extends Extension implements EventListenerInterfac
      * List of actions that don't require authentication.
      */
     protected array $unauthenticatedActions = [];
+
+    /**
+     * @param \CakeDC\Api\Service\Action\ExtensionRegistry $registry Extension registry.
+     * @param array $config Configuration.
+     */
+    public function __construct(ExtensionRegistry $registry, array $config = [])
+    {
+        deprecationWarning(
+            '14.0.0',
+            'The CakeDC/Api.Authentication action extension is deprecated and will be removed in 15.0.0. '
+            . 'Authentication runs in the AuthenticationMiddleware of Api.Middleware.',
+        );
+        parent::__construct($registry, $config);
+    }
 
     /**
      * Returns a list of events this object is implementing. When the class is registered
@@ -190,7 +207,7 @@ class AuthenticationExtension extends Extension implements EventListenerInterfac
     {
         $identity = $this->getIdentity();
 
-        if (!$identity instanceof \Authentication\IdentityInterface) {
+        if (!$identity instanceof IdentityInterface) {
             throw new RuntimeException('The identity has not been found.');
         }
 
@@ -218,7 +235,7 @@ class AuthenticationExtension extends Extension implements EventListenerInterfac
         $result = $this->getAuthenticationService()->persistIdentity(
             $this->getAction()->getService()->getRequest(),
             $this->getAction()->getService()->getResponse(),
-            $identity
+            $identity,
         );
 
         /** @var \Cake\Http\ServerRequest $request */

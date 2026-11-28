@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Collection;
@@ -57,8 +57,8 @@ abstract class CollectionAction extends CrudAction
     /**
      * Save many entities
      *
-     * @param \Cake\Datasource\EntityInterface[]  $entities entities
-     * @return \Cake\Datasource\EntityInterface[]|\Cake\Datasource\ResultSetInterface|array of entities saved
+     * @param array<\Cake\Datasource\EntityInterface> $entities entities
+     * @return \Cake\Datasource\ResultSetInterface|array<\Cake\Datasource\EntityInterface>|array of entities saved
      * @throws \Exception
      */
     protected function saveMany(iterable $entities)
@@ -68,7 +68,7 @@ abstract class CollectionAction extends CrudAction
         }
         $errors = collection($entities)->reduce(
             fn($errors, EntityInterface $entity): array => array_merge($errors, $entity->getErrors()),
-            []
+            [],
         );
         $message = __('Validation on {0} failed', $this->getTable()->getAlias());
         throw new ValidationException($message, 0, null, $errors);
@@ -78,7 +78,7 @@ abstract class CollectionAction extends CrudAction
      * Create entities from the posted data
      *
      * @param array $patchOptions options to use in patch
-     * @return \Cake\Datasource\EntityInterface[] entities
+     * @return array<\Cake\Datasource\EntityInterface> entities
      */
     protected function newEntities(array $patchOptions = []): array
     {

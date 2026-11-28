@@ -2,19 +2,21 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Collection;
 
 use Cake\Utility\Hash;
 use CakeDC\Api\Exception\ValidationException;
+use InvalidArgumentException;
+use Override;
 
 /**
  * Class DeleteAction, uses POST and an array of entity ids to delete
@@ -26,7 +28,7 @@ class DeleteAction extends CollectionAction
     /**
      * @inheritDoc
      */
-    #[\Override]
+    #[Override]
     public function validates(): bool
     {
         $data = $this->getData();
@@ -97,7 +99,7 @@ class DeleteAction extends CollectionAction
                 $entity->setNew(false);
                 try {
                     $this->getTable()->deleteOrFail($entity, ['atomic' => false]);
-                } catch (\InvalidArgumentException $ex) {
+                } catch (InvalidArgumentException $ex) {
                     $errors[$index] = [
                         $entity->id ?? '' => $ex->getMessage(),
                     ];

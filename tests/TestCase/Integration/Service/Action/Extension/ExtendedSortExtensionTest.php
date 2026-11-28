@@ -2,18 +2,19 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Extension;
 
 use Cake\Core\Configure;
+use Cake\Log\Log;
 use Cake\Utility\Hash;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\Test\Settings;
@@ -101,6 +102,22 @@ class ExtendedSortExtensionTest extends IntegrationTestCase
         $this->assertEquals([4, 9, 14, 10], Hash::extract($result, 'data.{n}.id'));
     }
 
+    public function testDefaultOrder(): void
+    {
+        $this->_addSettingByPath('Service.authors.Action.Index.Extension', [
+            'CakeDC/Api.ExtendedSort' => ['order' => ['Authors.last_name' => 'desc']],
+        ]);
+        $this->sendRequest('/authors', 'GET', ['limit' => 4]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals([2, 11, 8, 15], Hash::extract($result, 'data.{n}.id'));
+
+        $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => json_encode(['first_name' => 'asc'], JSON_THROW_ON_ERROR)]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals([7, 5, 11, 15], Hash::extract($result, 'data.{n}.id'));
+    }
+
     public function testInvalidJsonIsIgnored(): void
     {
         $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => '{not json']);
@@ -117,9 +134,9 @@ class ExtendedSortExtensionTest extends IntegrationTestCase
             'Authors.last_name' => 'foo',
             'id' => ['desc'],
         ];
-        // only Authors.last_name survives: the SQL expression and the unknown field are
-        // rejected, its own invalid direction is normalized to asc, and the non-string
-        // direction of `id` drops that entry
+        // the SQL expression and the unknown field are rejected; Authors.last_name and id
+        // survive with their invalid directions normalized to asc, and all last names are
+        // unique, so id never changes the order
         $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => json_encode($sort, JSON_THROW_ON_ERROR)]);
         $result = $this->getJsonResponse();
         $this->assertSuccess($result);
@@ -136,6 +153,17 @@ class ExtendedSortExtensionTest extends IntegrationTestCase
         $result = $this->getJsonResponse();
         $this->assertSuccess($result);
         $this->assertEquals([9, 3, 7, 1], Hash::extract($result, 'data.{n}.id'));
+    }
+
+    public function testDefaultOrderIsTieBreaker(): void
+    {
+        $this->_addSettingByPath('Service.authors.Action.Index.Extension', [
+            'CakeDC/Api.ExtendedSort' => ['order' => ['id' => 'desc']],
+        ]);
+        $this->sendRequest('/authors', 'GET', ['limit' => 9, 'sort' => json_encode(['first_name' => 'asc'], JSON_THROW_ON_ERROR)]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals([7, 5, 11, 15, 1, 2, 3, 12, 8], Hash::extract($result, 'data.{n}.id'));
     }
 
     public function testListAndNumericKeyEntriesAreIgnored(): void
@@ -163,5 +191,64 @@ class ExtendedSortExtensionTest extends IntegrationTestCase
         $result = $this->getJsonResponse();
         $this->assertSuccess($result);
         $this->assertEquals([1, 2], Hash::extract($result, 'data.{n}.id'));
+    }
+
+    public function testNonStringDirectionFallsBackToAsc(): void
+    {
+        $sort = json_encode(['last_name' => ['desc']], JSON_THROW_ON_ERROR);
+        $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => $sort]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals([9, 3, 7, 1], Hash::extract($result, 'data.{n}.id'));
+    }
+
+    public function testInvalidJsonIsLogged(): void
+    {
+        Log::setConfig('ext_sort_test', ['className' => 'Array', 'scopes' => ['api'], 'levels' => ['debug']]);
+        try {
+            $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => '{not json']);
+            $this->assertSuccess($this->getJsonResponse());
+            $logs = implode("\n", Log::engine('ext_sort_test')->read());
+        } finally {
+            Log::drop('ext_sort_test');
+        }
+        $this->assertStringContainsString('ignored invalid sort JSON "{not json".', $logs);
+        $this->assertStringNotContainsString('sortableFields', $logs);
+    }
+
+    public function testSortByAliasedField(): void
+    {
+        $sort = json_encode(['Authors.id' => 'desc'], JSON_THROW_ON_ERROR);
+        $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => $sort]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals(array_reverse(range(12, 15)), Hash::extract($result, 'data.{n}.id'));
+    }
+
+    public function testOtherTableAliasSortIsIgnored(): void
+    {
+        $sort = json_encode(['Articles.id' => 'desc'], JSON_THROW_ON_ERROR);
+        $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => $sort]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals(range(1, 4), Hash::extract($result, 'data.{n}.id'));
+    }
+
+    public function testIgnoredEntriesAreLoggedOnce(): void
+    {
+        Log::setConfig('ext_sort_test', ['className' => 'Array', 'scopes' => ['api'], 'levels' => ['debug']]);
+        try {
+            $sort = '{"bogus": "asc", "Articles.id": "desc", "last_name": "asc"}';
+            $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => $sort]);
+            $this->assertSuccess($this->getJsonResponse());
+            $this->sendRequest('/authors', 'GET', ['limit' => 4, 'sort' => '["first_name"]']);
+            $this->assertSuccess($this->getJsonResponse());
+            $logs = Log::engine('ext_sort_test')->read();
+        } finally {
+            Log::drop('ext_sort_test');
+        }
+        $this->assertCount(2, $logs);
+        $this->assertStringContainsString('ignored sort field "bogus", sort field "Articles.id". Allowed fields', $logs[0]);
+        $this->assertStringContainsString('ignored list entry "first_name" (use the object form {"field": "asc"})', $logs[1]);
     }
 }

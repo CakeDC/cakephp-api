@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Auth;
@@ -24,9 +24,9 @@ use CakeDC\Api\Service\Auth\TwoFactorAuthentication\Webauthn2fAuthenticationChec
 use CakeDC\Api\Service\Auth\TwoFactorAuthentication\Webauthn2fAuthenticationCheckerInterface;
 use DateInterval;
 use DateTimeImmutable;
-use Lcobucci\JWT\Configuration;
-use Lcobucci\JWT\Signer\Hmac\Sha512;
-use Lcobucci\JWT\Signer\Key\InMemory;
+use Firebase\JWT\JWT;
+use InvalidArgumentException;
+use SensitiveParameter;
 
 /**
  * JwtTokenTrait
@@ -85,9 +85,9 @@ trait JwtTokenTrait
      *   refresh and requires a payload with a non-empty string `aud`.
      * @param object|array|null $payload Additional payload data.
      * @throws \CakeDC\Api\Exception\ValidationException When a refresh payload has no non-empty string audience.
-     * @return false|string
+     * @return string|false
      */
-    public function generateAccessToken($user, \DateTimeImmutable $timestamp, $type, $payload = null): false|string
+    public function generateAccessToken($user, DateTimeImmutable $timestamp, $type, $payload = null): false|string
     {
         if (empty($user)) {
             return false;
@@ -96,20 +96,58 @@ trait JwtTokenTrait
         $subject = $user['id'];
         $audience = $this->getAudience($user, $type, $payload);
         $issuer = Router::url('/', true);
-        $signer = new Sha512();
-        $secret = Configure::read('Api.Jwt.AccessToken.secret');
 
-        $config = Configuration::forSymmetricSigner($signer, InMemory::plainText($secret));
+        return $this->signToken([
+            'iss' => $issuer,
+            'iat' => $this->claimDate($timestamp),
+            'aud' => $audience,
+            'exp' => $this->claimDate($this->accessTokenLifeTime($timestamp)),
+            'sub' => (string)$subject,
+        ], Configure::read('Api.Jwt.AccessToken.secret'));
+    }
 
-        $token = $config->builder()
-            ->issuedBy($issuer)
-            ->issuedAt($timestamp) // Configures the time that the token was issue (iat claim)
-            ->permittedFor($audience) // Configures the audience (aud claim)
-            ->expiresAt($this->accessTokenLifeTime($timestamp)) // Configures the expiration time of the token (nbf claim)
-            ->relatedTo((string)$subject) // Configures a new claim, called "sub"
-            ->getToken($config->signer(), $config->signingKey()); // Retrieves the generated token
+    /**
+     * Signs the claims as a JWT with HS512.
+     *
+     * The token is the same, byte for byte, as the one lcobucci/jwt built before 14.0: the same header,
+     * the claims in the given order, and JSON with slashes and characters outside ASCII left as they are
+     * (`JWT::encode()` would escape those characters).
+     *
+     * @param array<string, mixed> $claims Claims of the token.
+     * @param string $secret Signing secret.
+     * @return string
+     * @throws \InvalidArgumentException When the secret is shorter than the 512 bits that HS512 needs.
+     */
+    private function signToken(array $claims, #[SensitiveParameter] string $secret): string
+    {
+        if (strlen($secret) < 64) {
+            throw new InvalidArgumentException(sprintf(
+                'The JWT secret is too short: HS512 needs at least 64 bytes (512 bits), %d given.',
+                strlen($secret),
+            ));
+        }
+        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
+        $message = JWT::urlsafeB64Encode(json_encode(['typ' => 'JWT', 'alg' => 'HS512'], $flags))
+            . '.' . JWT::urlsafeB64Encode(json_encode($claims, $flags));
 
-        return $token->toString();
+        return $message . '.' . JWT::urlsafeB64Encode(JWT::sign($message, $secret, 'HS512'));
+    }
+
+    /**
+     * Converts a time to the value of a date claim (`iat`, `exp`).
+     *
+     * A time with microseconds becomes a float, as in the tokens issued before 14.0.
+     *
+     * @param \DateTimeImmutable $date Time.
+     * @return float|int
+     */
+    private function claimDate(DateTimeImmutable $date): int|float
+    {
+        if ($date->format('u') === '000000') {
+            return $date->getTimestamp();
+        }
+
+        return (float)$date->format('U.u');
     }
 
     /**
@@ -216,9 +254,9 @@ trait JwtTokenTrait
      *   refresh and requires a payload with a non-empty string `aud`.
      * @param object|array|null $payload Additional payload data.
      * @throws \CakeDC\Api\Exception\ValidationException When a refresh payload has no non-empty string audience.
-     * @return false|string
+     * @return string|false
      */
-    public function generateRefreshToken($user, \DateTimeImmutable $timestamp, $type, $payload = null): false|string
+    public function generateRefreshToken($user, DateTimeImmutable $timestamp, $type, $payload = null): false|string
     {
         if (empty($user)) {
             return false;
@@ -227,20 +265,19 @@ trait JwtTokenTrait
         $subject = $user['id'];
         $audience = $this->getAudience($user, $type, $payload);
         $issuer = Router::url('/', true);
-        $signer = new Sha512();
-        $secret = Configure::read('Api.Jwt.RefreshToken.secret');
 
-        $config = Configuration::forSymmetricSigner($signer, InMemory::plainText($secret));
-
-        $token = $config->builder()
-            ->issuedBy($issuer)
-            ->issuedAt($timestamp) // Configures the time that the token was issue (iat claim)
-            ->permittedFor($audience) // Configures the audience (aud claim)
-            ->expiresAt($this->refreshTokenLifeTime($timestamp)) // Configures the expiration time of the token (nbf claim)
-            ->relatedTo((string)$subject) // Configures a new claim, called "sub"
-            ->getToken($config->signer(), $config->signingKey()); // Retrieves the generated token
-
-        $rawToken = $token->toString();
+        $claims = [
+            'iss' => $issuer,
+            'iat' => $this->claimDate($timestamp),
+            'aud' => $audience,
+            'exp' => $this->claimDate($this->refreshTokenLifeTime($timestamp)),
+            'sub' => (string)$subject,
+        ];
+        $authTime = $this->authTime($type, $payload, $timestamp);
+        if ($authTime !== null) {
+            $claims['auth_time'] = $authTime;
+        }
+        $rawToken = $this->signToken($claims, Configure::read('Api.Jwt.RefreshToken.secret'));
 
         $modelAlias = Configure::read('Users.table');
         $UsersTable = TableRegistry::getTableLocator()->get($modelAlias);
@@ -267,6 +304,30 @@ trait JwtTokenTrait
         $table->save($entity);
 
         return $rawToken;
+    }
+
+    /**
+     * Returns when the session was authenticated, as a unix timestamp.
+     *
+     * A login, or completing the second factor, starts a new session. A refresh keeps the
+     * `auth_time` of the refresh token, so `Api.Jwt.RefreshToken.maxSessionLifetime` bounds the
+     * session however often it is refreshed. A refresh token issued before this claim existed
+     * stays without it, so enabling the setting later still ends such a session.
+     *
+     * @param string|null $type The type of token being generated, null for a refresh.
+     * @param object|array|null $payload Payload of the refresh token.
+     * @param \DateTimeImmutable $timestamp Timestamp.
+     * @return int|null
+     */
+    private function authTime($type, $payload, DateTimeImmutable $timestamp): ?int
+    {
+        if ($type !== null) {
+            return $timestamp->getTimestamp();
+        }
+        $payload = is_object($payload) ? (array)$payload : $payload;
+        $authTime = is_array($payload) ? $payload['auth_time'] ?? null : null;
+
+        return is_int($authTime) ? $authTime : null;
     }
 
     /**

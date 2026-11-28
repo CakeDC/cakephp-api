@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Extension;
@@ -98,5 +98,35 @@ class PaginationExtensionTest extends IntegrationTestCase
         $this->assertSuccess($result);
         $this->assertEquals($expected, $result['pagination']);
         $this->assertEquals(range(5, 8), Hash::extract($result, 'data.{n}.id'));
+    }
+
+    public function testNegativeLimitFallsBackToTheDefaultLimit(): void
+    {
+        // a negative limit used to reach the query: an SQL error on mysql and pgsql, no limit on sqlite
+        $this->sendRequest('/articles', 'GET', ['limit' => -1]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertSame(20, $result['pagination']['limit']);
+        $this->assertCount(15, $result['data']);
+    }
+
+    public function testLimitAboveTheMaximumIsCapped(): void
+    {
+        $this->sendRequest('/articles', 'GET', ['limit' => 1000]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertSame(20, $result['pagination']['limit']);
+    }
+
+    public function testPageBelowOneFallsBackToTheFirstPage(): void
+    {
+        // Query::page() throws for a page below 1, which became an HTTP 500
+        foreach ([-2, '0'] as $page) {
+            $this->sendRequest('/articles', 'GET', ['limit' => 4, 'page' => $page]);
+            $result = $this->getJsonResponse();
+            $this->assertSuccess($result);
+            $this->assertSame(1, $result['pagination']['page'], (string)$page);
+            $this->assertEquals(range(1, 4), Hash::extract($result, 'data.{n}.id'), (string)$page);
+        }
     }
 }

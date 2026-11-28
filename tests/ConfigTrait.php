@@ -2,17 +2,18 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test;
 
+use Cake\Controller\Controller;
 use Cake\Core\Configure;
 use Cake\Http\Response;
 use Cake\Http\ServerRequest;
@@ -164,7 +165,7 @@ trait ConfigTrait
         $this->request = new ServerRequest($requestOptions);
 
         $this->response = empty($options['response']) ? new Response() : $options['response'];
-        $this->Controller = $this->createStub(\Cake\Controller\Controller::class);
+        $this->Controller = $this->createStub(Controller::class);
         $this->Controller->setRequest($this->request);
         $this->Controller->setResponse($this->response);
     }

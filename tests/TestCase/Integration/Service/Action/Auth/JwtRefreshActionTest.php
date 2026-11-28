@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2018 - 2020, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Auth;
@@ -19,10 +19,7 @@ use CakeDC\Api\Rbac\Rules\TwoFactorPassedScope;
 use CakeDC\Api\Service\ServiceRegistry;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\TestSuite\IntegrationTestCase;
-use DateTimeImmutable;
-use Lcobucci\JWT\Configuration;
-use Lcobucci\JWT\Signer\Hmac\Sha512;
-use Lcobucci\JWT\Signer\Key\InMemory;
+use Firebase\JWT\JWT;
 
 /**
  * Class RefreshActionTest
@@ -90,7 +87,6 @@ class JwtRefreshActionTest extends IntegrationTestCase
         $this->assertSuccess($result);
         $this->assertTrue(is_array($result['data']));
         $this->assertTrue(array_key_exists('refresh_token', $result['data']));
-        sleep(1);
 
         ServiceRegistry::getServiceLocator()->clear();
         $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, [
@@ -114,7 +110,6 @@ class JwtRefreshActionTest extends IntegrationTestCase
         $this->assertSuccess($result);
         $this->assertSame($twoFactorAudience, $this->jwtPayload($result['data']['access_token'])['aud']);
         $this->assertSame($twoFactorAudience, $this->jwtPayload($result['data']['refresh_token'])['aud']);
-        sleep(1);
 
         ServiceRegistry::getServiceLocator()->clear();
         $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, [
@@ -155,7 +150,7 @@ class JwtRefreshActionTest extends IntegrationTestCase
                 'role' => '*',
                 'service' => 'articles',
                 'action' => 'index',
-                'allowed' => new TwoFactorPassedScope(),
+                'allowed' => ['className' => TwoFactorPassedScope::class],
             ],
             [
                 'role' => '*',
@@ -170,10 +165,11 @@ class JwtRefreshActionTest extends IntegrationTestCase
     /**
      * Logs user-1 in, then replaces the stored refresh token with one carrying the given audiences.
      *
-     * @param string ...$audiences Audiences for the `aud` claim, none for no claim.
+     * @param array<string> $audiences Audiences for the `aud` claim, none for no claim.
+     * @param array<string, mixed> $claims Extra claims, for example `auth_time`.
      * @return string The stored refresh token.
      */
-    protected function storeRefreshToken(string ...$audiences): string
+    protected function storeRefreshToken(array $audiences = [], array $claims = []): string
     {
         // Log in first: that loads the api config (so the signing secret is available) and
         // creates the user's jwt_refresh_tokens row, which we then replace.
@@ -185,17 +181,18 @@ class JwtRefreshActionTest extends IntegrationTestCase
 
         $secret = Configure::read('Api.Jwt.RefreshToken.secret');
         $this->assertNotEmpty($secret);
-        $config = Configuration::forSymmetricSigner(new Sha512(), InMemory::plainText((string)$secret));
-        $timestamp = new DateTimeImmutable();
-        $builder = $config->builder()
-            ->issuedBy('http://example.com/')
-            ->issuedAt($timestamp)
-            ->expiresAt($timestamp->modify('+1 day'))
-            ->relatedTo((string)$user->get('id'));
+        $timestamp = time();
+        $payload = [
+            'iss' => 'http://example.com/',
+            'iat' => $timestamp,
+            'exp' => $timestamp + 86400,
+            'sub' => (string)$user->get('id'),
+        ];
         if ($audiences !== []) {
-            $builder = $builder->permittedFor(...$audiences);
+            // one audience is a string, several are a list
+            $payload['aud'] = count($audiences) === 1 ? $audiences[0] : $audiences;
         }
-        $token = $builder->getToken($config->signer(), $config->signingKey())->toString();
+        $token = JWT::encode($claims + $payload, (string)$secret, 'HS512');
 
         $table = TableRegistry::getTableLocator()->get('CakeDC/Api.JwtRefreshTokens');
         $entity = $table->find()->where([
@@ -223,7 +220,7 @@ class JwtRefreshActionTest extends IntegrationTestCase
     public function testRefreshRejectsTokenWithArrayAudience(): void
     {
         // RFC 7519 allows a multi-valued `aud`; it cannot be carried into the new tokens
-        $token = $this->storeRefreshToken('http://example.com/2fa', 'http://example.com/');
+        $token = $this->storeRefreshToken(['http://example.com/2fa', 'http://example.com/']);
 
         ServiceRegistry::getServiceLocator()->clear();
         $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
@@ -232,7 +229,7 @@ class JwtRefreshActionTest extends IntegrationTestCase
 
     public function testRefreshRejectsTokenWithEmptyAudience(): void
     {
-        $token = $this->storeRefreshToken('');
+        $token = $this->storeRefreshToken(['']);
 
         ServiceRegistry::getServiceLocator()->clear();
         $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
@@ -271,7 +268,6 @@ class JwtRefreshActionTest extends IntegrationTestCase
         // step 2 (control): the 2FA-pending token is denied on the protected endpoint
         $pending = $this->articlesWithToken($login['data']['access_token']);
         $this->assertSame('200 error', $pending, 'Control failed: the 2FA-pending token was not denied, so the permission setup is wrong');
-        sleep(1);
 
         // step 3: refresh with the 2FA-pending refresh token
         ServiceRegistry::getServiceLocator()->clear();
@@ -288,5 +284,152 @@ class JwtRefreshActionTest extends IntegrationTestCase
             $refreshed,
             sprintf('2FA bypass: pending token got "%s", refreshed token got "%s"', $pending, $refreshed),
         );
+    }
+
+    /**
+     * Limits the session lifetime through the api config the test app loads.
+     *
+     * @param mixed $seconds Maximum session age.
+     * @return void
+     */
+    protected function limitSessionLifetime(mixed $seconds): void
+    {
+        $config = include dirname(__DIR__, 5) . DS . 'Config' . DS . 'api.php';
+        $config['Api']['Jwt']['RefreshToken']['maxSessionLifetime'] = $seconds;
+        Configure::write('Test.Api.Config', $config);
+    }
+
+    public function testRefreshKeepsAuthTime(): void
+    {
+        $this->sendRequest('/auth/jwt_login', 'POST', ['username' => 'user-1', 'password' => '12345']);
+        $login = $this->getJsonResponse();
+        $this->assertSuccess($login);
+        $authTime = $this->jwtPayload($login['data']['refresh_token'])['auth_time'];
+        $this->assertIsInt($authTime);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $login['data']['refresh_token']]);
+        $refresh = $this->getJsonResponse();
+        $this->assertSuccess($refresh);
+        $this->assertSame($authTime, $this->jwtPayload($refresh['data']['refresh_token'])['auth_time']);
+    }
+
+    public function testRefreshWithinMaxSessionLifetime(): void
+    {
+        $this->limitSessionLifetime(3600);
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time() - 60]);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertSuccess($this->getJsonResponse());
+    }
+
+    public function testRefreshRejectedAfterMaxSessionLifetime(): void
+    {
+        $this->limitSessionLifetime(3600);
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time() - 7200]);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertError($this->getJsonResponse(), 401);
+    }
+
+    public function testRefreshWithoutAuthTimeRejectedWhenSessionLifetimeIsLimited(): void
+    {
+        // a refresh token issued before `auth_time` existed cannot prove the session age
+        $this->limitSessionLifetime(3600);
+        $token = $this->storeRefreshToken(['http://example.com/']);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertError($this->getJsonResponse(), 401);
+    }
+
+    public function testOldSessionRefreshesWhenLifetimeIsUnlimited(): void
+    {
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time() - 365 * 86400]);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertSuccess($this->getJsonResponse());
+    }
+
+    public function testLegacySessionEndsWhenLifetimeIsLimitedLater(): void
+    {
+        // refreshing without the setting must not give a pre-upgrade session a fresh auth_time
+        $token = $this->storeRefreshToken(['http://example.com/']);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $refresh = $this->getJsonResponse();
+        $this->assertSuccess($refresh);
+        $this->assertArrayNotHasKey('auth_time', $this->jwtPayload($refresh['data']['refresh_token']));
+
+        $this->limitSessionLifetime(3600);
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $refresh['data']['refresh_token']]);
+        $this->assertError($this->getJsonResponse(), 401);
+    }
+
+    public function testFalseSessionLifetimeIsUnlimited(): void
+    {
+        $this->limitSessionLifetime(false);
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time() - 365 * 86400]);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertSuccess($this->getJsonResponse());
+    }
+
+    public function testDigitStringSessionLifetimeIsAccepted(): void
+    {
+        // a value read from an environment variable is a string
+        $this->limitSessionLifetime('3600');
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time() - 60]);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertSuccess($this->getJsonResponse());
+
+        $this->limitSessionLifetime('30');
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time() - 60]);
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $this->assertSame('error', $this->getJsonResponse()['status']);
+    }
+
+    public function testInvalidSessionLifetimeIsRejected(): void
+    {
+        $this->limitSessionLifetime('1h');
+        $token = $this->storeRefreshToken(['http://example.com/'], ['auth_time' => time()]);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => $token]);
+        $result = $this->getJsonResponse();
+        $this->assertSame('error', $result['status']);
+        $this->assertStringContainsString('maxSessionLifetime must be null or a positive number of seconds', (string)($result['message'] ?? ''));
+    }
+
+    public function testRefreshWithBearerHeader(): void
+    {
+        // clients send `Authorization: Bearer <token>`; the stored token is compared without the prefix
+        $this->sendRequest('/auth/jwt_login', 'POST', ['username' => 'user-1', 'password' => '12345']);
+        $login = $this->getJsonResponse();
+        $this->assertSuccess($login);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh', 'POST', [], null, ['Authorization' => 'Bearer ' . $login['data']['refresh_token']]);
+        $this->assertSuccess($this->getJsonResponse());
+    }
+
+    public function testRefreshWithQueryTokenIsRejected(): void
+    {
+        $this->sendRequest('/auth/jwt_login', 'POST', ['username' => 'user-1', 'password' => '12345']);
+        $login = $this->getJsonResponse();
+        $this->assertSuccess($login);
+
+        ServiceRegistry::getServiceLocator()->clear();
+        $this->sendRequest('/auth/jwt_refresh?token=' . urlencode($login['data']['refresh_token']), 'POST');
+        $this->assertError($this->getJsonResponse(), 401);
     }
 }

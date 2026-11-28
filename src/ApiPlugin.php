@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api;
@@ -17,7 +17,11 @@ use Cake\Console\CommandCollection;
 use Cake\Core\BasePlugin;
 use Cake\Core\Configure;
 use Cake\Core\ContainerInterface;
+use Cake\Routing\RouteBuilder;
 use CakeDC\Api\Command\ServiceRoutesCommand;
+use Closure;
+use Override;
+use Psr\Http\Server\MiddlewareInterface;
 
 /**
  * Api plugin
@@ -29,8 +33,8 @@ class ApiPlugin extends BasePlugin
     /**
      * @inheritDoc
      */
-    #[\Override]
-    public function routes(\Cake\Routing\RouteBuilder $routes): void
+    #[Override]
+    public function routes(RouteBuilder $routes): void
     {
         $middlewares = Configure::read('Api.Middleware', []);
         foreach ($middlewares as $alias => $middleware) {
@@ -66,7 +70,7 @@ class ApiPlugin extends BasePlugin
      * @param string $class Middleware class instance.
      * @return void
      */
-    protected function registerMiddleware($routes, string $alias, \Psr\Http\Server\MiddlewareInterface|\Closure|string $class): void
+    protected function registerMiddleware($routes, string $alias, MiddlewareInterface|Closure|string $class): void
     {
         $routes->registerMiddleware($alias, $class);
         $this->middlewares[$alias] = $class;
@@ -91,7 +95,7 @@ class ApiPlugin extends BasePlugin
      * @param \Cake\Console\CommandCollection $commands The command collection to update
      * @return \Cake\Console\CommandCollection
      */
-    #[\Override]
+    #[Override]
     public function console(CommandCollection $commands): CommandCollection
     {
         return $commands->add('service routes', ServiceRoutesCommand::class);

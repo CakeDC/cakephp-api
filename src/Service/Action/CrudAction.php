@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action;
@@ -22,7 +22,10 @@ use Cake\ORM\Table;
 use Cake\ORM\TableRegistry;
 use Cake\Utility\Inflector;
 use CakeDC\Api\Exception\ValidationException;
+use CakeDC\Api\Service\CrudService;
 use CakeDC\Api\Service\Utility\ReverseRouting;
+use CakeDC\Api\Utility\LegacyMemberGuard;
+use Override;
 
 /**
  * Class CrudAction
@@ -31,7 +34,7 @@ use CakeDC\Api\Service\Utility\ReverseRouting;
  */
 abstract class CrudAction extends Action
 {
-    protected ?\Cake\ORM\Table $table = null;
+    protected ?Table $table = null;
 
     /**
      * Object Identifier
@@ -78,6 +81,8 @@ abstract class CrudAction extends Action
      */
     public function __construct(array $config = [])
     {
+        // CrudAction reads its properties before calling the parent constructor
+        LegacyMemberGuard::check($this, LegacyMemberGuard::ACTION);
         if (!empty($config['service'])) {
             $this->setService($config['service']);
         }
@@ -102,9 +107,6 @@ abstract class CrudAction extends Action
         }
         if (!empty($config['parentIdName'])) {
             $this->parentIdName = $config['parentIdName'];
-        }
-        if (!empty($config['table'])) {
-            $this->setTable($config['table']);
         }
         parent::__construct($config);
     }
@@ -135,8 +137,8 @@ abstract class CrudAction extends Action
     /**
      * @return \CakeDC\Api\Service\CrudService
      */
-    #[\Override]
-    public function getService(): \CakeDC\Api\Service\CrudService
+    #[Override]
+    public function getService(): CrudService
     {
         return $this->service;
     }
@@ -251,7 +253,7 @@ abstract class CrudAction extends Action
      * @param mixed $primaryKey Primary key.
      * @return \Cake\Datasource\EntityInterface|array
      */
-    protected function getEntity($primaryKey): \Cake\Datasource\EntityInterface|array
+    protected function getEntity($primaryKey): EntityInterface|array
     {
         $query = $this->getEntityQuery($primaryKey);
         if ($this->finder !== null) {
@@ -277,7 +279,7 @@ abstract class CrudAction extends Action
      * @param mixed $primaryKey Primary key.
      * @return \Cake\ORM\Query\SelectQuery
      */
-    protected function getEntityQuery($primaryKey): \Cake\ORM\Query\SelectQuery
+    protected function getEntityQuery($primaryKey): SelectQuery
     {
         return $this->getTable()->find('all')->where($this->buildViewCondition($primaryKey));
     }
@@ -304,7 +306,7 @@ abstract class CrudAction extends Action
             $msg = sprintf(
                 'Record not found in table "%s" with primary key [%s]',
                 $table->getTable(),
-                implode(', ', $primaryKey)
+                implode(', ', $primaryKey),
             );
             throw new InvalidPrimaryKeyException($msg);
         }

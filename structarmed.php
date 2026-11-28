@@ -6,6 +6,8 @@ use Boundwize\StructArmed\Architecture;
 
 /**
  * Intended DAG — NOT as-built. Extract from the as-built IMPORTS matrix (2026-08-14).
+ * Checked against 14.0.0 on 2026-11-27: the 14 violations listed under "Expected CATCH"
+ * are the same as in 13.0.1; 14.0.0 adds none.
  *
  * Layer model (split by ROLE, not folder nesting):
  *   Service (hub)          service classes + registries + ConfigReader
@@ -29,23 +31,31 @@ use Boundwize\StructArmed\Architecture;
  * Direction & classification:
  *   - Hub -> strategy is allowed. Strategy -> Service back-references are BY DESIGN
  *     where the component needs the request/response/parser (no other way) or locates
- *     Service instances (ServiceLocator, like Cake's TableLocator). Narrow ports live
- *     in the leaf `Contract` layer (ServiceContextInterface), which renderers/parsers
- *     depend on instead of the concrete hub.
+ *     Service instances (ServiceLocator, like Cake's TableLocator). Narrow ports are
+ *     planned for the leaf `Contract` layer (ServiceContextInterface, not built yet);
+ *     renderers/parsers should depend on it instead of the concrete hub.
  *   - Action -> Service (and back) is ACCEPTED hub-and-spoke coupling, NOT a
  *     hidden cycle: the Service hub's full public surface IS the contract actions code
  *     against. Thousands of custom actions in real projects call arbitrary Service
  *     methods (getTable, getResult, respond, ...); a narrow port would be a god-interface
- *     or an incomplete lie. This bidirectional edge is deliberate and documented, so the
- *     only red left is the true sibling cycle below.
+ *     or an incomplete lie. This bidirectional edge is deliberate and documented, so it
+ *     is not reported.
  *
- * Expected CATCH (red, decisions documented in the ruleset):
- *   - ServiceAuth -> Action  Service\Auth\Auth holds an Action while Action
- *     holds an Auth — the one true sibling cycle. NOTE: Auth itself is legacy
- *     (CakePHP 2.x AuthComponent skeleton, allow()/allowedActions never consumed,
- *     no authenticate() method) — candidate for removal.
+ * Expected CATCH (red, 14 violations; decisions documented in the ruleset):
+ *   - ServiceAuth -> Action (1)  Service\Auth\Auth holds an Action while Action
+ *     holds an Auth — the one true sibling cycle. Auth is the legacy layer
+ *     (CakePHP 2.x AuthComponent skeleton, allow()/allowedActions never consumed):
+ *     deprecated in 14.0.0, removed in 15.0.0, which closes this cycle.
+ *   - ServiceRenderer -> Service (7) and ServiceParser -> Service (2)  the renderers
+ *     and parsers hold the concrete hub. Stays red until they take the narrow
+ *     ServiceContextInterface of the `Contract` layer, which is not built yet.
+ *   - ActionExtension -> Service (2)  CrudHateoasExtension and CrudRelationsExtension
+ *     reach the hub directly instead of through their action.
+ *   - ActionExtension -> Rbac (1)  CrudRelationsExtension checks the permission of the
+ *     related service with ApiRbac.
+ *   - Middleware -> Action (1)  ParseApiRequestMiddleware reads Service\Action\Result.
  *
- * External/framework classes (Cake\*, CakeDC\Users, Authentication\*, lcobucci,
+ * External/framework classes (Cake\*, CakeDC\Users, Authentication\*, Firebase\JWT,
  * web-auth) are always allowed and are NOT registered as layers.
  */
 return Architecture::define()
@@ -72,7 +82,6 @@ return Architecture::define()
     //   ServiceExtension = service-level extensions (Service\Extension\*)
     //   ServiceAuth    = Auth component + 2FA checkers (used BY actions).
     //   ServiceRenderer / ServiceParser / ServiceLocator = strategies of the hub.
-    //   ServiceExtension = legacy Service-level extensions (Service\Extension\*).
     // The broad 'Service' glob must exclude its sub-namespaces, otherwise
     // resolveAll() assigns every Service\* class to BOTH its specific layer and
     // 'Service', collapsing the split into one layer.
@@ -99,10 +108,8 @@ return Architecture::define()
     ->layerPattern('Command', '/^CakeDC\\\\Api\\\\Command\\\\/')
     ->layerPattern('TestSuite', '/^CakeDC\\\\Api\\\\TestSuite\\\\/')
     ->layerPattern('Init', '/^CakeDC\\\\Api\\\\ApiInitializer$/')
-    ->layerPattern('Plugin', [
-        '/^CakeDC\\\\Api\\\\ApiPlugin$/',
-        '/^CakeDC\\\\Api\\\\Plugin$/',
-    ])
+    // CakeDC\Api\Plugin was removed in 14.0.0; ApiPlugin is the plugin class.
+    ->layerPattern('Plugin', '/^CakeDC\\\\Api\\\\ApiPlugin$/')
     ->ruleset([
         // Foundation.
         // 'Exception' => [],

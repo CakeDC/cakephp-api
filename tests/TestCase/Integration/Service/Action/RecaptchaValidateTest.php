@@ -14,57 +14,131 @@ declare(strict_types=1);
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action;
 
 use Cake\Core\Configure;
-use CakeDC\Api\Test\ConfigTrait;
+use CakeDC\Api\Service\RecaptchaService;
+use CakeDC\Api\Service\ServiceRegistry;
 use CakeDC\Api\TestSuite\IntegrationTestCase;
 
 /**
- * The reCaptcha validate endpoint.
+ * `recaptcha/validate` is served by the plugin's RecaptchaService (the test app has none) and
+ * answers whether the posted `g-recaptcha-response` passes the reCaptcha check configured for
+ * the request domain. No test here configures a secret together with a token, so Google is
+ * never contacted.
  */
 class RecaptchaValidateTest extends IntegrationTestCase
 {
-    use ConfigTrait;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->_authAccess();
-        Configure::write('App.fullBaseUrl', 'http://localhost');
-    }
+    protected array $fixtures = [];
 
     protected function tearDown(): void
     {
-        Configure::delete('Test.Api.Config');
         parent::tearDown();
+        Configure::delete('Test.Api.Config');
     }
 
     /**
-     * @param array $reCaptcha `Api.reCaptcha` settings.
+     * Configure `Api.reCaptcha` for the integration request host (`localhost`).
+     *
+     * @param array $settings reCaptcha settings for the domain.
+     * @param array $global Settings for every domain, such as `disabled`.
      * @return void
      */
-    protected function configureReCaptcha(array $reCaptcha): void
+    protected function configureReCaptcha(array $settings, array $global = []): void
     {
         $config = include dirname(__DIR__, 4) . DS . 'Config' . DS . 'api.php';
-        $config['Api']['reCaptcha'] = $reCaptcha;
+        $config['Api']['reCaptcha'] = $global + ['localhost' => $settings];
         Configure::write('Test.Api.Config', $config);
     }
 
-    public function testGlobalDisabledPasses(): void
+    public function testValidateIsServedByPluginRecaptchaService(): void
     {
-        $this->configureReCaptcha(['disabled' => true]);
+        $this->configureReCaptcha([], ['disabled' => true]);
+        $this->sendRequest('/recaptcha/validate', 'POST', []);
+        $this->assertSuccess($this->getJsonResponse());
+
+        $service = ServiceRegistry::getServiceLocator()->get('recaptcha');
+        $this->assertInstanceOf(RecaptchaService::class, $service);
+    }
+
+    public function testDisabledReturnsTrue(): void
+    {
+        $this->configureReCaptcha(['secret' => 'never-used'], ['disabled' => true]);
         $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => 'token']);
         $result = $this->getJsonResponse();
-
         $this->assertSuccess($result);
         $this->assertTrue($result['data']);
     }
 
-    public function testDomainDisabledWithoutSecretFails(): void
+    public function testDisabledForTheDomainIsIgnored(): void
     {
-        $this->configureReCaptcha(['localhost' => ['disabled' => true]]);
+        $this->configureReCaptcha(['disabled' => true]);
         $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => 'token']);
         $result = $this->getJsonResponse();
-
         $this->assertSuccess($result);
         $this->assertFalse($result['data']);
+    }
+
+    public function testRefererCannotPickADisabledDomain(): void
+    {
+        // the domain comes from the Referer header when there is one
+        $config = include dirname(__DIR__, 4) . DS . 'Config' . DS . 'api.php';
+        $config['Api']['reCaptcha'] = ['localhost' => ['secret' => 'secret'], 'dev$test' => ['disabled' => true]];
+        Configure::write('Test.Api.Config', $config);
+        $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => ''], null, ['Referer' => 'https://dev.test/']);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertFalse($result['data']);
+    }
+
+    public function testNoSecretReturnsFalse(): void
+    {
+        $this->configureReCaptcha(['disabled' => false]);
+        $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => 'token']);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertFalse($result['data']);
+    }
+
+    public function testNoReCaptchaConfigReturnsFalse(): void
+    {
+        $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => 'token']);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertFalse($result['data']);
+    }
+
+    public function testMissingTokenReturnsFalse(): void
+    {
+        $this->configureReCaptcha(['secret' => 'secret']);
+        $this->sendRequest('/recaptcha/validate', 'POST', []);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertFalse($result['data']);
+    }
+
+    public function testEmptyTokenReturnsFalse(): void
+    {
+        $this->configureReCaptcha(['secret' => 'secret']);
+        $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => '']);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertFalse($result['data']);
+    }
+
+    public function testNonStringTokenReturnsFalse(): void
+    {
+        $this->configureReCaptcha(['secret' => 'secret']);
+        $this->sendRequest('/recaptcha/validate', 'POST', ['g-recaptcha-response' => ['token']]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertFalse($result['data']);
+    }
+
+    public function testGetIsRefused(): void
+    {
+        $this->configureReCaptcha([], ['disabled' => true]);
+        $this->sendRequest('/recaptcha/validate', 'GET', []);
+        $result = $this->getJsonResponse();
+        // validate is mapped for POST only: GET finds no route; JSend errors keep HTTP 200
+        $this->assertError($result, 404);
+        $this->assertErrorMessage($result, 'A route matching `/recaptcha/validate` could not be found.');
     }
 }

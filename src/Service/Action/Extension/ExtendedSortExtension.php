@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Extension;
@@ -24,12 +24,14 @@ class ExtendedSortExtension extends Extension implements EventListenerInterface
     /**
      * Default settings
      *
+     * - `order`: default order. It is applied after the request sort as a tie-breaker, or alone when the request has no valid sort entry.
      * - `sortableFields`: allowed sort fields. When empty, only action table columns the entity does not hide are allowed.
      *
      * @var array
      */
     protected array $_defaultConfig = [
         'sortField' => 'sort',
+        'order' => [],
         'sortableFields' => [],
     ];
 
@@ -67,20 +69,28 @@ class ExtendedSortExtension extends Extension implements EventListenerInterface
             try {
                 $sort = json_decode($data[$sortField], true, 512, JSON_THROW_ON_ERROR);
             } catch (JsonException) {
+                $this->logIgnoredSort([sprintf('invalid sort JSON %s', $this->logValue($data[$sortField]))], false);
                 $sort = [];
             }
         }
 
         $order = [];
+        $ignored = [];
         foreach (is_array($sort) ? $sort : [] as $field => $direction) {
-            $field = $this->sortField($action, $field);
-            if ($field !== null && is_string($direction)) {
-                $order[$field] = $this->sortDirection($direction);
+            $sortField = $this->sortField($action, $field);
+            if ($sortField !== null) {
+                $order[$sortField] = $this->sortDirection($direction);
+            } elseif (is_int($field)) {
+                $ignored[] = sprintf(
+                    'list entry %s (use the object form {"field": "asc"})',
+                    $this->logValue($direction),
+                );
+            } else {
+                $ignored[] = $this->ignoredSortField($field);
             }
         }
-        if ($order !== []) {
-            $query->orderBy($order);
-        }
+        $this->logIgnoredSort($ignored);
+        $this->order($query, $order, $action);
 
         $event->setResult($query);
     }

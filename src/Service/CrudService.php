@@ -2,18 +2,25 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service;
 
 use Cake\Utility\Inflector;
+use CakeDC\Api\Service\Action\CrudAddAction;
+use CakeDC\Api\Service\Action\CrudDeleteAction;
+use CakeDC\Api\Service\Action\CrudDescribeAction;
+use CakeDC\Api\Service\Action\CrudEditAction;
+use CakeDC\Api\Service\Action\CrudIndexAction;
+use CakeDC\Api\Service\Action\CrudViewAction;
+use Override;
 
 /**
  * Class CrudService
@@ -28,12 +35,12 @@ abstract class CrudService extends Service
      * @var array
      */
     protected array $actionsClassMap = [
-        'describe' => \CakeDC\Api\Service\Action\CrudDescribeAction::class,
-        'index' => \CakeDC\Api\Service\Action\CrudIndexAction::class,
-        'view' => \CakeDC\Api\Service\Action\CrudViewAction::class,
-        'add' => \CakeDC\Api\Service\Action\CrudAddAction::class,
-        'edit' => \CakeDC\Api\Service\Action\CrudEditAction::class,
-        'delete' => \CakeDC\Api\Service\Action\CrudDeleteAction::class,
+        'describe' => CrudDescribeAction::class,
+        'index' => CrudIndexAction::class,
+        'view' => CrudViewAction::class,
+        'add' => CrudAddAction::class,
+        'edit' => CrudEditAction::class,
+        'delete' => CrudDeleteAction::class,
     ];
 
     /**
@@ -92,7 +99,7 @@ abstract class CrudService extends Service
      * @param array $route Activated route.
      * @return array
      */
-    #[\Override]
+    #[Override]
     protected function actionOptions(array $route): array
     {
         $id = null;

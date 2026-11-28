@@ -7,6 +7,8 @@ The CakePHP service container enables you to manage class dependencies for your 
 First of all, needs to load ContainerInjector middleware from App\Application class.
 
 ```php
+use CakeDC\Api\Middleware\ContainerInjectorMiddleware;
+
 class Application extends BaseApplication
 {
 
@@ -17,6 +19,9 @@ class Application extends BaseApplication
             ->add(new ContainerInjectorMiddleware($this->getContainer()))
             // ....
         ;
+
+        return $middleware;
     }
+}
 ```
 

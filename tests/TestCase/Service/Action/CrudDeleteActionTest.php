@@ -2,19 +2,20 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service\Action;
 
 use Cake\Datasource\Exception\RecordNotFoundException;
 use CakeDC\Api\Service\Action\CrudDeleteAction;
+use CakeDC\Api\Service\Service;
 use CakeDC\Api\Service\ServiceRegistry;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\TestSuite\TestCase;
@@ -27,9 +28,9 @@ class CrudDeleteActionTest extends TestCase
 
     public $response;
 
-    public ?\CakeDC\Api\Service\Action\CrudDeleteAction $Action = null;
+    public ?CrudDeleteAction $Action = null;
 
-    protected ?\CakeDC\Api\Service\Service $Service = null;
+    protected ?Service $Service = null;
 
     /**
      * setUp method

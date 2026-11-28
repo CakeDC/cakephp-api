@@ -2,79 +2,113 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2010 - 2023, Cake Development Corporation (https://www.cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2010 - 2023, Cake Development Corporation (https://www.cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Webauthn;
 
 use Cake\Http\Exception\BadRequestException;
-use Webauthn\AuthenticationExtensions\AuthenticationExtensionsClientInputs;
 use Webauthn\AuthenticatorAssertionResponse;
 use Webauthn\AuthenticatorAssertionResponseValidator;
+use Webauthn\AuthenticatorSelectionCriteria;
+use Webauthn\CredentialRecord;
 use Webauthn\PublicKeyCredentialRequestOptions;
-use Webauthn\PublicKeyCredentialSource;
 
 class AuthenticateAdapter extends BaseAdapter
 {
     /**
+     * Store name of the authentication challenge.
+     */
+    protected const CHALLENGE = 'authenticateChallenge';
+
+    /**
+     * Creates the authentication options and stores their challenge for verifyResponse().
+     *
+     * Everything else stored for the bearer token, such as a registration challenge, is dropped.
+     *
      * @return \Webauthn\PublicKeyCredentialRequestOptions
+     * @throws \Cake\Http\Exception\BadRequestException Without a bearer token.
      */
     public function getOptions(): PublicKeyCredentialRequestOptions
     {
-        $userEntity = $this->getUserEntity();
-        $allowedCredentials = array_map(fn(PublicKeyCredentialSource $credential): \Webauthn\PublicKeyCredentialDescriptor => $credential->getPublicKeyCredentialDescriptor(), $this->repository->findAllForUserEntity($userEntity));
-
-        $options = (new PublicKeyCredentialRequestOptions(random_bytes(32)))
-            ->setRpId($this->rpEntity->getId())
-            ->setUserVerification(PublicKeyCredentialRequestOptions::USER_VERIFICATION_REQUIREMENT_PREFERRED)
-            ->allowCredentials(...$allowedCredentials)
-            ->setExtensions(new AuthenticationExtensionsClientInputs());
-
-        $storeEntity = $this->readStore();
-        $storeEntity->store = [];
-        $storeEntity = $this->patchStore($storeEntity, 'authenticateOptions', base64_encode(serialize($options)));
-
-        $this->store->save($storeEntity);
+        $challenge = random_bytes(32);
+        $options = $this->buildOptions($challenge);
+        $this->storeChallenge(static::CHALLENGE, $challenge, true);
 
         return $options;
     }
 
     /**
-     * Verify the registration response
+     * Builds the authentication options for a challenge.
      *
-     * @return \Webauthn\PublicKeyCredentialSource
-     * @throws \Throwable
+     * Everything but the challenge comes from the settings and the credentials of the user, so
+     * verifyResponse() builds the same options again from the stored challenge.
+     *
+     * @param string $challenge Challenge, as binary.
+     * @return \Webauthn\PublicKeyCredentialRequestOptions
      */
-    public function verifyResponse(): \Webauthn\PublicKeyCredentialSource
+    protected function buildOptions(string $challenge): PublicKeyCredentialRequestOptions
     {
-        $storeEntity = $this->readStore();
-        $options = $this->getStore($storeEntity, 'authenticateOptions');
-        if ($options) {
-            $options = unserialize(base64_decode($options));
+        $allowedCredentials = [];
+        foreach ($this->repository->findAllForUserEntity($this->getUserEntity()) as $credential) {
+            $allowedCredentials[] = $credential->getPublicKeyCredentialDescriptor();
         }
 
-        $publicKeyCredentialLoader = $this->createPublicKeyCredentialLoader();
-        $publicKeyCredential = $publicKeyCredentialLoader->loadArray($this->request->getData());
-        $authenticatorAssertionResponse = $publicKeyCredential->getResponse();
-        if ($authenticatorAssertionResponse instanceof AuthenticatorAssertionResponse) {
-            $authenticatorAssertionResponseValidator = $this->createAssertionResponseValidator();
+        return PublicKeyCredentialRequestOptions::create(
+            $challenge,
+            $this->rpEntity->id,
+            $allowedCredentials,
+            AuthenticatorSelectionCriteria::USER_VERIFICATION_REQUIREMENT_PREFERRED,
+        );
+    }
 
-            return $authenticatorAssertionResponseValidator->check(
-                $publicKeyCredential->getRawId(),
-                $authenticatorAssertionResponse,
-                $options,
-                $this->request,
-                $this->getUserEntity()->getId(),
+    /**
+     * Verify the authentication response and store the updated credential, with its new counter.
+     *
+     * @return \Webauthn\CredentialRecord
+     * @throws \Cake\Http\Exception\BadRequestException When no options were requested, the body is not
+     *   an authentication response, or the credential is not one of the user.
+     * @throws \InvalidArgumentException When the body is not a WebAuthn credential.
+     * @throws \Webauthn\Exception\WebauthnException When the response does not pass the checks.
+     */
+    public function verifyResponse(): CredentialRecord
+    {
+        $challenge = $this->readChallenge(static::CHALLENGE);
+        // without the challenge there is nothing to verify against
+        if ($challenge === null) {
+            throw new BadRequestException(__d('cake_d_c/api', 'Request the authentication options first'));
+        }
+        $options = $this->buildOptions($challenge);
+
+        $publicKeyCredential = $this->loadPublicKeyCredential();
+        $response = $publicKeyCredential->response;
+        if (!$response instanceof AuthenticatorAssertionResponse) {
+            throw new BadRequestException(
+                __d('cake_d_c/api', 'Could not validate credential response for authentication'),
             );
         }
+        // the library checks the response against the credential it is given, so find it here
+        $credential = $this->repository->findOneByCredentialId($publicKeyCredential->rawId);
+        if (!$credential instanceof CredentialRecord) {
+            throw new BadRequestException(__d('cake_d_c/api', 'The credential is not registered'));
+        }
 
-        throw new BadRequestException(__d('cake_d_c/api', 'Could not validate credential response for authentication'));
+        $credential = $this->createAssertionResponseValidator()->check(
+            $credential,
+            $response,
+            $options,
+            $this->getHost(),
+            $this->getUserEntity()->id,
+        );
+        $this->repository->saveCredentialSource($credential);
+
+        return $credential;
     }
 
     /**
@@ -82,11 +116,8 @@ class AuthenticateAdapter extends BaseAdapter
      */
     protected function createAssertionResponseValidator(): AuthenticatorAssertionResponseValidator
     {
-        return new AuthenticatorAssertionResponseValidator(
-            $this->repository,
-            null,
-            $this->createExtensionOutputCheckerHandler(),
-            $this->getAlgorithmManager()
+        return AuthenticatorAssertionResponseValidator::create(
+            $this->getCeremonyStepManagerFactory()->requestCeremony(),
         );
     }
 }

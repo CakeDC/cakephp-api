@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2025, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2025, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Transformer;
@@ -16,6 +16,8 @@ namespace CakeDC\Api\Transformer;
 use Cake\Datasource\EntityInterface;
 use Cake\I18n\Date;
 use Cake\I18n\DateTime;
+use DateTime as NativeDateTime;
+use Exception;
 
 /**
  * Abstract Transformer
@@ -89,14 +91,14 @@ abstract class AbstractTransformer implements TransformerInterface
             return $date->toIso8601String();
         }
 
-        if ($date instanceof \DateTime) {
+        if ($date instanceof NativeDateTime) {
             return $date->format('c');
         }
 
         if (is_string($date)) {
             try {
                 return (new DateTime($date))->toIso8601String();
-            } catch (\Exception) {
+            } catch (Exception) {
                 return null;
             }
         }

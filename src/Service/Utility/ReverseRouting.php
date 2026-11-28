@@ -2,21 +2,23 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Utility;
 
 use Cake\Core\Configure;
+use Cake\Routing\Route\Route;
 use Cake\Routing\Router;
 use Cake\Utility\Inflector;
 use CakeDC\Api\Service\Action\Action;
+use CakeDC\Api\Service\Service;
 
 /**
  * Class ReverseRouting
@@ -66,10 +68,10 @@ class ReverseRouting
         $indexRoute = $action->getRoute();
         $parent = $action->getService()->getParentService();
         $path = null;
-        if ($parent instanceof \CakeDC\Api\Service\Service) {
+        if ($parent instanceof Service) {
             $parentRoutes = $parent->routes();
             $currentRoute = $this->findRoute($indexRoute, $parentRoutes);
-            if ($currentRoute instanceof \Cake\Routing\Route\Route) {
+            if ($currentRoute instanceof Route) {
                 if (is_callable($beforeReverse)) {
                     $indexRoute = $beforeReverse($indexRoute);
                 }
@@ -122,7 +124,7 @@ class ReverseRouting
      * @param array $routes List of all routes.
      * @return \Cake\Routing\Route\Route|null
      */
-    public function findRoute(array $route, array $routes): ?\Cake\Routing\Route\Route
+    public function findRoute(array $route, array $routes): ?Route
     {
         foreach ($routes as $item) {
             if ($this->compareDefaults($item->defaults, $route)) {

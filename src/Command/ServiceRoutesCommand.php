@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2024, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2024, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Command;
@@ -18,6 +18,7 @@ use Cake\Console\Arguments;
 use Cake\Console\ConsoleIo;
 use Cake\Console\ConsoleOptionParser;
 use CakeDC\Api\Service\ServiceRegistry;
+use Override;
 
 /**
  * Provides interactive CLI tools for CakeDC Api routing.
@@ -27,7 +28,7 @@ class ServiceRoutesCommand extends Command
     /**
      * @inheritDoc
      */
-    #[\Override]
+    #[Override]
     public static function defaultName(): string
     {
         return 'service routes';
@@ -39,7 +40,7 @@ class ServiceRoutesCommand extends Command
      * @param \Cake\Console\ConsoleOptionParser $parser The option parser to update
      * @return \Cake\Console\ConsoleOptionParser
      */
-    #[\Override]
+    #[Override]
     protected function buildOptionParser(ConsoleOptionParser $parser): ConsoleOptionParser
     {
         $parser = parent::buildOptionParser($parser);
@@ -47,6 +48,11 @@ class ServiceRoutesCommand extends Command
         $parser->addArgument('service', [
             'help' => __('The name of the service to display routes for.'),
             'required' => true,
+        ]);
+        $parser->addOption('sort', [
+            'help' => __('Sorts alphabetically by route name A-Z'),
+            'short' => 's',
+            'boolean' => true,
         ]);
 
         return $parser;
@@ -93,9 +99,7 @@ class ServiceRoutesCommand extends Command
             $output[] = $item;
 
             foreach ($methods as $method) {
-                if (!isset($duplicateRoutesCounter[$route->template][$method])) {
-                    $duplicateRoutesCounter[$route->template][$method] = 0;
-                }
+                $duplicateRoutesCounter[$route->template][$method] ??= 0;
 
                 $duplicateRoutesCounter[$route->template][$method]++;
             }
@@ -123,12 +127,11 @@ class ServiceRoutesCommand extends Command
                 ) {
                     $duplicateRoutes[] = [
                         $route->options['_name'] ?? $route->getName(),
+                        implode(', ', $methods),
                         $route->template,
-                        $route->defaults['plugin'] ?? '',
-                        $route->defaults['prefix'] ?? '',
                         $route->defaults['controller'] ?? '',
                         $route->defaults['action'] ?? '',
-                        implode(', ', $methods),
+                        $route->defaults['plugin'] ?? '',
                     ];
 
                     break;
@@ -137,7 +140,7 @@ class ServiceRoutesCommand extends Command
         }
 
         if ($duplicateRoutes !== []) {
-            array_unshift($duplicateRoutes, $header);
+            array_unshift($duplicateRoutes, array_slice($header, 0, 6));
             $io->warning('The following possible route collisions were detected.');
             $io->helper('table')->output($duplicateRoutes);
             $io->out();

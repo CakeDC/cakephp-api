@@ -14,7 +14,7 @@ Response Types
 
 **GET**
 
-When you use this route */api/list* and you have two controllers "Articles" and "Posts" for example you shall get this result.
+When you use this route */api/listing* and you have two tables "Articles" and "Posts" for example you shall get this result.
 
 ```
 {
@@ -31,11 +31,9 @@ When you use this route */api/list* and you have two controllers "Articles" and 
 
 When you use this route */api/describe?token=YOUR_AUTH_TOKEN*. It'll describe your service. Here we are show an example using a service of the plugin.
 
-We need to send three fields in the post to do this request.
+We need to send the `service` field in the post to do this request.
 
 ```
-username: user
-password: password
 service: listing
 ```
 

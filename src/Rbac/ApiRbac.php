@@ -2,30 +2,35 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2010 - 2019, Cake Development Corporation (https://www.cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2010 - 2018, Cake Development Corporation (https://www.cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Rbac;
 
 use ArrayAccess;
+use BackedEnum;
 use Cake\Core\Configure;
 use Cake\Core\InstanceConfigTrait;
 use Cake\Log\LogTrait;
 use Cake\Utility\Hash;
 use Cake\Utility\Inflector;
 use CakeDC\Api\Rbac\Permissions\AbstractProvider;
+use CakeDC\Api\Rbac\Permissions\ApiConfigProvider;
 use CakeDC\Auth\Rbac\PermissionMatchResult;
 use CakeDC\Auth\Rbac\RbacInterface;
 use CakeDC\Auth\Rbac\Rules\Rule;
 use CakeDC\Auth\Rbac\Rules\RuleRegistry;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LogLevel;
+use RuntimeException;
+use Stringable;
+use UnitEnum;
 
 /**
  * Class Rbac, determine if a request matches any of the given rbac rules
@@ -61,7 +66,7 @@ class ApiRbac implements RbacInterface
         // default role, used in new users registered and also as role matcher when no role is available
         'default_role' => 'user',
         // Class used to provide the RBAC rules, by default from a config file, must extend AbstractProvider
-        'permissions_provider_class' => \CakeDC\Api\Rbac\Permissions\ApiConfigProvider::class,
+        'permissions_provider_class' => ApiConfigProvider::class,
         // Used to set permissions array from configuration, ignoring the permissionsProvider
         'permissions' => null,
         // 'log' will match the value of 'debug' if not set on configuration
@@ -72,7 +77,7 @@ class ApiRbac implements RbacInterface
     /**
      * A list of rules
      *
-     * @var array[] rules array
+     * @var array<array>  rules array
      */
     protected ?array $permissions = null;
 
@@ -83,9 +88,7 @@ class ApiRbac implements RbacInterface
      */
     public function __construct(array $config = [])
     {
-        if (!isset($config['log'])) {
-            $config['log'] = Configure::read('debug');
-        }
+        $config['log'] ??= Configure::read('debug');
         $this->setConfig($config);
         $permissions = $this->getConfig('api_permissions');
         if ($permissions !== null) {
@@ -94,7 +97,7 @@ class ApiRbac implements RbacInterface
             $permissionsProviderClass = $this->getConfig('permissions_provider_class');
             if (!is_subclass_of($permissionsProviderClass, AbstractProvider::class)) {
                 $message = sprintf('Class "%s" must extend AbstractProvider', $permissionsProviderClass);
-                throw new \RuntimeException($message);
+                throw new RuntimeException($message);
             }
             $permissionsProvider = new $permissionsProviderClass([
                 'autoload_config' => $this->getConfig('autoload_config'),
@@ -121,18 +124,53 @@ class ApiRbac implements RbacInterface
     }
 
     /**
+     * The role of the user, as the name that the `role` key of the rules is matched against.
+     *
+     * A user without a role has the `default_role`. A role from an integer column is its string
+     * form, and a role mapped to an enum is the value of its case, or the name of a case without
+     * a value. Any other role cannot be matched: it is logged as a warning and the user gets no
+     * role, not the default one, so that a rule for the default role does not apply by accident.
+     *
+     * @param \ArrayAccess|array $user current user array
+     * @return string|null The role, or null when it cannot be matched.
+     */
+    protected function userRole(array|ArrayAccess $user): ?string
+    {
+        $roleField = (string)$this->getConfig('role_field');
+        $role = Hash::get($user, $roleField, $this->getConfig('default_role'));
+        if ($role instanceof BackedEnum) {
+            return (string)$role->value;
+        }
+        if ($role instanceof UnitEnum) {
+            return $role->name;
+        }
+        if (is_scalar($role) || $role instanceof Stringable) {
+            return (string)$role;
+        }
+        $this->log(sprintf(
+            'The role field `%s` of the user holds a value of type %s, which no permission rule can match; '
+            . 'access is denied',
+            $roleField,
+            get_debug_type($role),
+        ), LogLevel::WARNING);
+
+        return null;
+    }
+
+    /**
      * Match against permissions, return if matched
      * Permissions are processed based on the 'permissions' config values
      *
-     * @param array|\ArrayAccess $user current user array
+     * @param \ArrayAccess|array $user current user array
      * @param \Psr\Http\Message\ServerRequestInterface $request request
      * @return bool true if there is a match in permissions
      */
     public function checkPermissions(array|ArrayAccess $user, ServerRequestInterface $request): bool
     {
-        $roleField = $this->getConfig('role_field');
-        $defaultRole = $this->getConfig('default_role');
-        $role = Hash::get($user, $roleField, $defaultRole);
+        $role = $this->userRole($user);
+        if ($role === null) {
+            return false;
+        }
 
         if ($this->permissions === null) {
             return false;
@@ -140,7 +178,7 @@ class ApiRbac implements RbacInterface
 
         foreach ($this->permissions as $permission) {
             $matchResult = $this->matchPermission($permission, $user, $role, $request);
-            if ($matchResult instanceof \CakeDC\Auth\Rbac\PermissionMatchResult) {
+            if ($matchResult instanceof PermissionMatchResult) {
                 if ($this->getConfig('log')) {
                     $this->log($matchResult->getReason(), LogLevel::DEBUG);
                 }
@@ -156,14 +194,18 @@ class ApiRbac implements RbacInterface
      * Match the rule for current permission
      *
      * @param array<string, mixed> $permission The permission configuration
-     * @param array|\ArrayAccess $user Current user data
+     * @param \ArrayAccess|array $user Current user data
      * @param string $role Effective user's role
      * @param \Psr\Http\Message\ServerRequestInterface $request Current request
-     * @return null|\CakeDC\Auth\Rbac\PermissionMatchResult Null if permission is discarded, PermissionMatchResult if a final
+     * @return \CakeDC\Auth\Rbac\PermissionMatchResult|null Null if permission is discarded, PermissionMatchResult if a final
      * result is produced
      */
-    protected function matchPermission(array $permission, array|\ArrayAccess $user, string $role, ServerRequestInterface $request): ?\CakeDC\Auth\Rbac\PermissionMatchResult
-    {
+    protected function matchPermission(
+        array $permission,
+        array|ArrayAccess $user,
+        string $role,
+        ServerRequestInterface $request,
+    ): ?PermissionMatchResult {
         $issetService = isset($permission['service']) || isset($permission['*service']);
         $issetAction = isset($permission['action']) || isset($permission['*action']);
         $issetUser = isset($permission['user']) || isset($permission['*user']);
@@ -197,9 +239,9 @@ class ApiRbac implements RbacInterface
         ];
 
         foreach ($permission as $key => $value) {
-            $inverse = $this->startsWith($key, '*');
+            $inverse = is_string($key) && $this->startsWith($key, '*');
             if ($inverse) {
-                $key = ltrim((string)$key, '*');
+                $key = ltrim($key, '*');
             }
 
             if (is_callable($value)) {
@@ -237,7 +279,7 @@ class ApiRbac implements RbacInterface
                     'For %s --> Rule matched %s with result = %s',
                     json_encode($reserved, JSON_THROW_ON_ERROR),
                     json_encode($permission, JSON_THROW_ON_ERROR),
-                    $return
+                    $return,
                 );
 
                 return new PermissionMatchResult($return, $reason);
@@ -275,8 +317,8 @@ class ApiRbac implements RbacInterface
     /**
      * Check if rule matched or '*' present in rule matching anything
      *
-     * @param string|array|null $possibleValues Values that are accepted (from permission config)
-     * @param string|mixed|null $value Value to check with. We'll check the 'dasherized' value too
+     * @param array|string|null $possibleValues Values that are accepted (from permission config)
+     * @param mixed|string|null $value Value to check with. We'll check the 'dasherized' value too
      * @param bool $allowEmpty If true and $value is null, the rule will pass
      * @return bool
      */

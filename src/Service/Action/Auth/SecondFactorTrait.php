@@ -16,13 +16,14 @@ namespace CakeDC\Api\Service\Action\Auth;
 use Cake\Datasource\EntityInterface;
 use Cake\Http\Exception\BadRequestException;
 use CakeDC\Api\Webauthn\Repository\UserCredentialSourceRepository;
-use Webauthn\PublicKeyCredentialSource;
+use Webauthn\PublicKeyCredential;
 
 /**
  * Checks which second factors an identity has registered.
  *
  * A password login gives a `/2fa` token, and that token can enroll a factor. Once one factor is
- * registered, the token enrolls no other one.
+ * registered, enrolling another with the same token would let whoever knows only the password add
+ * their own factor and pass the second step with it, so enrollment is refused.
  *
  * Expects the using class to provide `getService()` and `getUsersTable()`.
  */
@@ -34,16 +35,13 @@ trait SecondFactorTrait
      * @param \Cake\Datasource\EntityInterface|array|null $identity Identity.
      * @return bool
      */
-    protected function hasVerifiedOtp($identity): bool
+    protected function hasVerifiedOtp(EntityInterface|array|null $identity): bool
     {
         // toArray() leaves out hidden fields such as `secret`, so read the fields one by one
-        if ($identity instanceof EntityInterface) {
-            $secret = $identity->get('secret');
-            $verified = $identity->get('secret_verified');
-        } else {
-            $secret = $identity['secret'] ?? null;
-            $verified = $identity['secret_verified'] ?? null;
-        }
+        $secret = $identity instanceof EntityInterface ? $identity->get('secret') : ($identity['secret'] ?? null);
+        $verified = $identity instanceof EntityInterface
+            ? $identity->get('secret_verified')
+            : ($identity['secret_verified'] ?? null);
 
         return !empty($secret) && !empty($verified);
     }
@@ -54,10 +52,10 @@ trait SecondFactorTrait
      * @param \Cake\Datasource\EntityInterface|array|null $identity Identity.
      * @return bool
      */
-    protected function hasWebauthnCredential($identity): bool
+    protected function hasWebauthnCredential(EntityInterface|array|null $identity): bool
     {
         // web-auth/webauthn-lib is optional; without it no credential can have been registered
-        if (empty($identity) || !class_exists(PublicKeyCredentialSource::class)) {
+        if (empty($identity) || !class_exists(PublicKeyCredential::class)) {
             return false;
         }
         // read the stored keys from the user record; a WebAuthn adapter would need the WebAuthn
@@ -83,7 +81,7 @@ trait SecondFactorTrait
     {
         if ($otherFactorRegistered) {
             throw new BadRequestException(
-                __d('cake_d_c/api', 'Another second factor is already registered; verify with it instead')
+                __d('cake_d_c/api', 'Another second factor is already registered; verify with it instead'),
             );
         }
     }

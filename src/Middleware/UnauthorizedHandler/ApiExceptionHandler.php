@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Middleware\UnauthorizedHandler;
@@ -31,7 +31,7 @@ class ApiExceptionHandler implements HandlerInterface
     {
         $service = $request->getAttribute('service');
         if ($service !== null) {
-            $result = $service->triggerBeforeDispatch(true);
+            $service->triggerBeforeDispatch(true);
             if ($exception instanceof ForbiddenException) {
                 $service->getResult()->setCode(403);
                 $service->getResult()->setException(new Exception(__('Forbidden authorization request'), 403));

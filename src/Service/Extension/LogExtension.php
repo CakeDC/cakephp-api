@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Extension;
@@ -16,6 +16,8 @@ namespace CakeDC\Api\Service\Extension;
 use Cake\Event\EventInterface;
 use Cake\Event\EventListenerInterface;
 use Cake\Log\LogTrait;
+use CakeDC\Api\Service\Action\Action;
+use CakeDC\Api\Service\Service;
 use JsonSerializable;
 use Psr\Log\LogLevel;
 use stdClass;
@@ -36,9 +38,9 @@ class LogExtension extends Extension implements EventListenerInterface
         'redact' => ['password', 'token', 'secret', 'authorization'],
     ];
 
-    protected \CakeDC\Api\Service\Service $service;
+    protected Service $service;
 
-    protected \CakeDC\Api\Service\Action\Action $action;
+    protected Action $action;
 
     protected ?float $timer = null;
 
@@ -84,7 +86,7 @@ class LogExtension extends Extension implements EventListenerInterface
         unset($result['exceptionStack']);
         $log = [
             'url' => $url,
-            'method' => env('REQUEST_METHOD'),
+            'method' => $this->service->getRequest()?->getMethod(),
             'duration' => $duration . 'ms',
             'input' => $this->redact($data),
             'result' => json_encode($this->redact($result), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE),
@@ -98,7 +100,7 @@ class LogExtension extends Extension implements EventListenerInterface
      * @param mixed $data Request data or result.
      * @return mixed
      */
-    protected function redact($data): mixed
+    protected function redact($data)
     {
         // a query serializes to a result set, which serializes to its rows
         while ($data instanceof JsonSerializable) {

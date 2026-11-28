@@ -6,7 +6,6 @@ tests/
 phpunit.xml
 phpunit.xml.dist
 phpunit.xml.dist.bak
-webroot/
 workspace/
 
 # junk / backups from previous refactors (do not index)

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Auth;
@@ -23,6 +23,7 @@ use CakeDC\Users\Exception\UserAlreadyActiveException;
 use CakeDC\Users\Exception\UserNotFoundException;
 use CakeDC\Users\Exception\WrongPasswordException;
 use Exception;
+use Override;
 
 /**
  * Class ResetPasswordAction
@@ -39,11 +40,10 @@ class ResetPasswordAction extends Action
      * @param array $config Configuration options passed to the constructor
      * @return void
      */
-    #[\Override]
+    #[Override]
     public function initialize(array $config): void
     {
         parent::initialize($config);
-        $this->Auth->allow($this->getName());
     }
 
     /**
@@ -51,7 +51,7 @@ class ResetPasswordAction extends Action
      *
      * @return bool
      */
-    #[\Override]
+    #[Override]
     public function validates(): bool
     {
         $validator = new Validator();
@@ -71,7 +71,7 @@ class ResetPasswordAction extends Action
                     'rule' => ['compareWith', 'password_confirm'],
                     'message' => __d(
                         'cake_d_c/users',
-                        'Your password does not match your confirm password. Please try again'
+                        'Your password does not match your confirm password. Please try again',
                     ),
                     'allowEmpty' => false,
                 ]]);
@@ -146,7 +146,7 @@ class ResetPasswordAction extends Action
      *
      * @return array
      */
-    #[\Override]
+    #[Override]
     protected function authConfig(): array
     {
         return Hash::merge(parent::authConfig(), [

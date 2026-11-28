@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Auth;
@@ -68,5 +68,21 @@ class ResetPasswordRequestActionTest extends IntegrationTestCase
         $Users = TableRegistry::getTableLocator()->get('CakeDC/Users.Users');
         $user = $Users->find()->where(['id' => Settings::USER1])->enableHydration(false)->first();
         $this->assertNotEmpty($user['token']);
+    }
+
+    public function testMissingReferenceFailsValidation(): void
+    {
+        $this->sendRequest('/auth/reset_password_request', 'POST', []);
+        $result = $this->getJsonResponse();
+        $this->assertSame('error', $result['status']);
+        $this->assertErrorMessage($result, 'Validation failed');
+    }
+
+    public function testUnknownUserIsRejected(): void
+    {
+        $this->sendRequest('/auth/reset_password_request', 'POST', ['reference' => 'nobody']);
+        $result = $this->getJsonResponse();
+        $this->assertError($result, 404);
+        $this->assertErrorMessage($result, 'User nobody was not found');
     }
 }
