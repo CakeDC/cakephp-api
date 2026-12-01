@@ -58,7 +58,8 @@
         "league/flysystem": "Required for the Flysystem renderer (^3.35.3)",
         "robthree/twofactorauth": "Required for OTP two-factor authentication (^3.0.1), together with endroid/qr-code",
         "endroid/qr-code": "Required by the default OTP QR code provider, robthree's EndroidQrCodeProvider (^5.0 || ^6.0)",
-        "web-auth/webauthn-lib": "Required for WebAuthn two-factor authentication (^5.3.13)"
+        "web-auth/webauthn-lib": "Required for WebAuthn two-factor authentication (^5.3.13)",
+        "ext-sodium": "Lets WebAuthn offer and verify EdDSA (Ed25519) keys; without it the other algorithms are used"
     },
     "conflict": {
         "cakephp/migrations": "<4.5 || >=6.0",

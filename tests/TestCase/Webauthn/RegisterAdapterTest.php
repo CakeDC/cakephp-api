@@ -76,6 +76,42 @@ class RegisterAdapterTest extends TestCase
         $this->assertFalse($adapter->hasCredentialOnAnyDomain());
     }
 
+    /**
+     * @param \CakeDC\Api\Webauthn\RegisterAdapter $adapter Adapter.
+     * @return list<int> The algorithm identifiers the registration options offer.
+     */
+    protected function offeredAlgorithms(RegisterAdapter $adapter): array
+    {
+        return array_column($adapter->getOptionsData($adapter->getOptions())['pubKeyCredParams'], 'alg');
+    }
+
+    public function testOptionsOfferEdDsaWhenSodiumIsLoaded(): void
+    {
+        $algorithms = $this->offeredAlgorithms($this->adapter(['Authorization' => 'Bearer a.jwt.token']));
+
+        $this->assertContains(-7, $algorithms); // ES256
+        $this->assertContains(-257, $algorithms); // RS256
+        $this->assertContains(-8, $algorithms); // EdDSA
+    }
+
+    public function testOptionsWithoutSodiumOfferTheOtherAlgorithms(): void
+    {
+        // a PHP build without ext-sodium cannot create EdDSA; WebAuthn must keep working with the others
+        $users = TableRegistry::getTableLocator()->get('CakeDC/Users.Users');
+        $request = new ServerRequest(['environment' => ['HTTP_HOST' => 'example.com', 'HTTP_AUTHORIZATION' => 'Bearer a.jwt.token']]);
+        $adapter = new class ($request, $users, $users->get(Settings::USER1)) extends RegisterAdapter {
+            protected function isEdDsaSupported(): bool
+            {
+                return false;
+            }
+        };
+
+        $algorithms = $this->offeredAlgorithms($adapter);
+        $this->assertContains(-7, $algorithms);
+        $this->assertContains(-257, $algorithms);
+        $this->assertNotContains(-8, $algorithms);
+    }
+
     public function testOptionsNeedABearerToken(): void
     {
         // without a token the ceremony data would be shared by every such request

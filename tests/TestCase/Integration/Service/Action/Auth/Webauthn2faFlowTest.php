@@ -21,6 +21,10 @@ use CakeDC\Api\Rbac\Rules\TwoFactorScope;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\Test\Settings;
 use CakeDC\Api\TestSuite\IntegrationTestCase;
+use CBOR\ByteStringObject;
+use CBOR\MapObject;
+use CBOR\NegativeIntegerObject;
+use CBOR\UnsignedIntegerObject;
 use Webauthn\TrustPath\EmptyTrustPath;
 
 /**
@@ -422,6 +426,37 @@ class Webauthn2faFlowTest extends IntegrationTestCase
         );
         $this->assertSame('success', $auth['status'], (string)$this->_response->getBody());
         $this->assertSame(self::PASSED, $this->jwtPayload($auth['data']['access_token'])['aud']);
+    }
+
+    public function testCredentialWithTheRemovedEd256AlgorithmIsRejected(): void
+    {
+        [$login, $key, $credentialId] = $this->loginAndRegister();
+
+        // 13.x offered Ed256 (-260); 14.x no longer verifies it. -260 is WalnutDSA for IANA.
+        $users = TableRegistry::getTableLocator()->get('CakeDC/Users.Users');
+        $user = $users->find()->where(['username' => 'user-1'])->firstOrFail();
+        $additionalData = (array)$user->get('additional_data');
+        $id = static::b64url($credentialId);
+        $ec = openssl_pkey_get_details($key)['ec'];
+        $coseKey = MapObject::create()
+            ->add(UnsignedIntegerObject::create(1), UnsignedIntegerObject::create(2))
+            ->add(UnsignedIntegerObject::create(3), NegativeIntegerObject::create(-260))
+            ->add(NegativeIntegerObject::create(-1), UnsignedIntegerObject::create(1))
+            ->add(NegativeIntegerObject::create(-2), ByteStringObject::create(str_pad($ec['x'], 32, "\0", STR_PAD_LEFT)))
+            ->add(NegativeIntegerObject::create(-3), ByteStringObject::create(str_pad($ec['y'], 32, "\0", STR_PAD_LEFT)));
+        $additionalData['api']['localhost']['webauthn_credentials'][$id]['credentialPublicKey'] = static::b64url((string)$coseKey);
+        $user->set('additional_data', $additionalData);
+        $users->saveOrFail($user);
+
+        $authOptions = $this->withToken('/auth/webauthn2fa_auth_options', 'GET', [], $login['access_token']);
+        $auth = $this->withToken(
+            '/auth/webauthn2fa_auth',
+            'POST',
+            $this->assertion($key, $credentialId, $authOptions['data']['challenge']),
+            $login['access_token'],
+        );
+        // a clear refusal, not a 500
+        $this->assertRejected($auth, 401, 'WebAuthn authentication failed');
     }
 
     public function testCeremonyStartedBeforeTheUpgradeIsRejected(): void

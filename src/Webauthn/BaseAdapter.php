@@ -523,12 +523,26 @@ class BaseAdapter
                 PS256::create(),
                 PS384::create(),
                 PS512::create(),
-                // EdDSA (-8) is the WebAuthn Ed25519 algorithm. Ed256 (-260) and Ed512 (-261) are
-                // not WebAuthn algorithms, no authenticator uses them, and cose-lib warns about them.
-                new EdDSA(),
             );
+            // EdDSA (-8) is the WebAuthn Ed25519 algorithm. It needs ext-sodium, and creating it without the
+            // extension throws, so a PHP build without sodium offers the other algorithms only. Ed256 (-260)
+            // and Ed512 (-261) are not WebAuthn algorithms, no authenticator uses them, and cose-lib warns
+            // about them.
+            if ($this->isEdDsaSupported()) {
+                $this->algorithmManager->add(new EdDSA());
+            }
         }
 
         return $this->algorithmManager;
+    }
+
+    /**
+     * Whether EdDSA can be used, which needs the sodium extension.
+     *
+     * @return bool
+     */
+    protected function isEdDsaSupported(): bool
+    {
+        return EdDSA::isSupported();
     }
 }
