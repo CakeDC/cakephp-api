@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service\Action\Collection;
@@ -18,6 +18,7 @@ use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Action\Collection\AddEditAction;
 use CakeDC\Api\Service\FallbackService;
 use CakeDC\Api\Service\ServiceRegistry;
+use CakeDC\Api\Test\App\Model\Table\ArticlesTable;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\TestSuite\TestCase;
 
@@ -34,7 +35,7 @@ class AddEditActionTest extends TestCase
 
     public $response;
 
-    public ?\CakeDC\Api\Service\Action\Collection\AddEditAction $Action = null;
+    public ?AddEditAction $Action = null;
 
     /**
      * setUp method
@@ -82,7 +83,7 @@ class AddEditActionTest extends TestCase
     {
         $this->expectException(ValidationException::class);
         $this->_initializeAction(
-            ['title' => 'Article1']
+            ['title' => 'Article1'],
         );
         $this->Action->execute();
     }
@@ -198,6 +199,29 @@ class AddEditActionTest extends TestCase
 
         $finalCount = $ArticlesTable->find()->count();
         $this->assertEquals(2, $finalCount - $initialCount, 'We should have added 3 new articles');
+    }
+
+    /**
+     * With a primary key given as a list every key field is accessible, so existing records are edited.
+     *
+     * @return void
+     */
+    public function testExecuteWithPrimaryKeyList(): void
+    {
+        $table = TableRegistry::getTableLocator()->get('ArticlesKeyList', ['className' => ArticlesTable::class]);
+        $table->setPrimaryKey(['id']);
+        $this->assertSame(['id'], $table->getPrimaryKey());
+        $initialCount = $table->find()->count();
+        $this->_initializeAction([
+            ['id' => 1, 'title' => 'First Article edited'],
+            ['title' => 'Article3'],
+        ]);
+        $this->Action->setTable($table);
+
+        $this->Action->execute();
+
+        $this->assertSame(1, $table->find()->count() - $initialCount);
+        $this->assertSame('First Article edited', $table->get(1)->get('title'));
     }
 
     protected function _initializeAction($post = []): void

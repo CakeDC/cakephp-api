@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action;
@@ -17,6 +17,7 @@ use Cake\Validation\Validator;
 use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\CrudService;
 use CakeDC\Api\Service\ServiceRegistry;
+use Override;
 
 /**
  * Class DescribeAction
@@ -30,7 +31,7 @@ class DescribeAction extends Action
      *
      * @return bool
      */
-    #[\Override]
+    #[Override]
     public function validates(): bool
     {
         $validator = new Validator();
@@ -65,7 +66,7 @@ class DescribeAction extends Action
                 'map' => [],
                 '_matchedRoute' => '/' . $serviceName,
             ];
-            $action = $service->buildActionClass(\CakeDC\Api\Service\Action\CrudDescribeAction::class, $route);
+            $action = $service->buildActionClass(CrudDescribeAction::class, $route);
             $service->setRequest($this->getService()->getRequest());
             $service->setResponse($this->getService()->getResponse());
 

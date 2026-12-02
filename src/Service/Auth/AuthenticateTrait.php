@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 namespace CakeDC\Api\Service\Auth;
 
@@ -27,6 +27,8 @@ use UnexpectedValueException;
 /**
  * Class AuthenticateTrait
  *
+ * @deprecated 14.0.0 Used only by the deprecated Auth class. Use Action::getIdentity() or the request's
+ *   `identity` attribute set by the AuthenticationMiddleware. Will be removed in 15.0.0.
  * @package CakeDC\Api\Service\Auth
  */
 trait AuthenticateTrait
@@ -61,7 +63,7 @@ trait AuthenticateTrait
         if ($service === null) {
             throw new Exception(
                 'The request object does not contain the required `authentication` attribute. Verify the ' .
-                'AuthenticationMiddleware has been added.'
+                'AuthenticationMiddleware has been added.',
             );
         }
 
@@ -200,7 +202,7 @@ trait AuthenticateTrait
         $result = $service->persistIdentity(
             $this->getRequest(),
             $this->getResponse(),
-            $identity
+            $identity,
         );
 
         $this->setRequest($result['request']);
@@ -230,7 +232,7 @@ trait AuthenticateTrait
             $this->getRequest(),
             $this->getResponse(),
             $identity,
-            $impersonated
+            $impersonated,
         );
 
         if (!$service->isImpersonating($this->getRequest())) {
@@ -256,7 +258,7 @@ trait AuthenticateTrait
         /** @psalm-var array{request: \Cake\Http\ServerRequest, response: \Cake\Http\Response} $result */
         $result = $service->stopImpersonating(
             $this->getRequest(),
-            $this->getResponse()
+            $this->getResponse(),
         );
 
         if ($service->isImpersonating($this->getRequest())) {
@@ -280,7 +282,7 @@ trait AuthenticateTrait
         $service = $this->getImpersonationAuthenticationService();
 
         return $service->isImpersonating(
-            $this->getRequest()
+            $this->getRequest(),
         );
     }
 
@@ -296,7 +298,7 @@ trait AuthenticateTrait
         if (!($service instanceof ImpersonationInterface)) {
             $className = $service::class;
             throw new InvalidArgumentException(
-                sprintf('The %s must implement ImpersonationInterface in order to use impersonation.', $className)
+                sprintf('The %s must implement ImpersonationInterface in order to use impersonation.', $className),
             );
         }
 

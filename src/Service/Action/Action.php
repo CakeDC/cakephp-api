@@ -2,17 +2,18 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action;
 
+use AllowDynamicProperties;
 use Authentication\IdentityInterface;
 use Cake\Core\InstanceConfigTrait;
 use Cake\Datasource\EntityInterface;
@@ -28,15 +29,20 @@ use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Auth\Auth;
 use CakeDC\Api\Service\Service;
 use CakeDC\Api\Transformer\TransformerInterface;
+use CakeDC\Api\Utility\LegacyMemberGuard;
 use Exception;
+use InvalidArgumentException;
 use ReflectionMethod;
 
 /**
  * Class Action
  *
+ * Attachable extensions are set as properties named after them, such as `$this->Cors`.
+ *
  * @package CakeDC\Api\Service\Action
  * @implements \Cake\Event\EventDispatcherInterface<\CakeDC\Api\Service\Action\Action>
  */
+#[AllowDynamicProperties]
 abstract class Action implements EventListenerInterface, EventDispatcherInterface
 {
     /**
@@ -56,8 +62,10 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
 
     /**
      * An Auth instance.
+     *
+     * @deprecated 14.0.0 See \CakeDC\Api\Service\Auth\Auth. Will be removed in 15.0.0.
      */
-    public ?\CakeDC\Api\Service\Auth\Auth $Auth = null;
+    public ?Auth $Auth = null;
 
     /**
      * Default Action options.
@@ -79,7 +87,7 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
     /**
      * Extension registry.
      */
-    protected ?\CakeDC\Api\Service\Action\ExtensionRegistry $_extensions = null;
+    protected ?ExtensionRegistry $_extensions = null;
 
     /**
      * Action name.
@@ -94,6 +102,7 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
      */
     public function __construct(array $config = [])
     {
+        LegacyMemberGuard::check($this, LegacyMemberGuard::ACTION);
         if (!empty($config['name'])) {
             $this->setName($config['name']);
         }
@@ -179,7 +188,7 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
     /**
      * @return \CakeDC\Api\Service\Service
      */
-    public function getService(): \CakeDC\Api\Service\Service
+    public function getService(): Service
     {
         return $this->service;
     }
@@ -363,10 +372,10 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
      */
     public function setExtensions(?ExtensionRegistry $extensions = null): self
     {
-        if (!$extensions instanceof \CakeDC\Api\Service\Action\ExtensionRegistry && !$this->_extensions instanceof \CakeDC\Api\Service\Action\ExtensionRegistry) {
-            $this->_extensions = new ExtensionRegistry($this);
-        } else {
+        if ($extensions instanceof ExtensionRegistry) {
             $this->_extensions = $extensions;
+        } elseif (!$this->_extensions instanceof ExtensionRegistry) {
+            $this->_extensions = new ExtensionRegistry($this);
         }
 
         return $this;
@@ -393,7 +402,8 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
 
         $extensions = $registry->normalizeArray($this->extensions);
         foreach ($extensions as $name => $properties) {
-            $instance = $registry->load($properties['className'], $properties);
+            // an extension listed without a plugin prefix, such as `Sort`, has no `className` key
+            $instance = $registry->load((string)$name, $properties);
             $this->_eventManager->on($instance);
             if ($instance->attachable()) {
                 [, $prop] = pluginSplit($name);
@@ -406,6 +416,7 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
      * Initialize auth.
      *
      * @return \CakeDC\Api\Service\Auth\Auth
+     * @deprecated 14.0.0 See \CakeDC\Api\Service\Auth\Auth. Will be removed in 15.0.0.
      */
     protected function initializeAuth(): Auth
     {
@@ -424,6 +435,7 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
      * Prepare Auth configuration.
      *
      * @return array
+     * @deprecated 14.0.0 See \CakeDC\Api\Service\Auth\Auth. Will be removed in 15.0.0.
      */
     protected function authConfig(): array
     {
@@ -454,11 +466,13 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
     protected function transform($data, string $transformerClass): array
     {
         if (!class_exists($transformerClass)) {
-            throw new \InvalidArgumentException(sprintf('Transformer class %s does not exist', $transformerClass));
+            throw new InvalidArgumentException(sprintf('Transformer class %s does not exist', $transformerClass));
         }
 
         if (!is_subclass_of($transformerClass, TransformerInterface::class)) {
-            throw new \InvalidArgumentException(sprintf('Transformer class %s must implement ', $transformerClass) . TransformerInterface::class);
+            throw new InvalidArgumentException(
+                sprintf('Transformer class %s must implement %s', $transformerClass, TransformerInterface::class),
+            );
         }
 
         $transformer = new $transformerClass();
@@ -478,7 +492,7 @@ abstract class Action implements EventListenerInterface, EventDispatcherInterfac
         }
 
         if (is_array($data)) {
-            if (array_keys($data) === range(0, count($data) - 1)) {
+            if (array_is_list($data)) {
                 return $this->transformCollection($data, $transformer);
             }
 

@@ -2,19 +2,20 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\App\Model\Table;
 
 use Cake\ORM\Table;
 use Cake\Validation\Validator;
+use Override;
 
 class ArticlesTable extends Table
 {
@@ -40,7 +41,7 @@ class ArticlesTable extends Table
      * @param \Cake\Validation\Validator $validator Validator instance.
      * @return \Cake\Validation\Validator
      */
-    #[\Override]
+    #[Override]
     public function validationDefault(Validator $validator): Validator
     {
         $validator
@@ -56,12 +57,10 @@ class ArticlesTable extends Table
 
     public function createRecords($count, $authorId, $templates = null): void
     {
-        if ($templates === null) {
-            $templates = [
-                'title' => 'Article N%s',
-                'body' => 'Article N%s Body',
-            ];
-        }
+        $templates ??= [
+            'title' => 'Article N%s',
+            'body' => 'Article N%s Body',
+        ];
         foreach (range(1, $count) as $itemId) {
             $article = $this->newEntity([]);
             $article['title'] = __($templates['title'], $itemId);

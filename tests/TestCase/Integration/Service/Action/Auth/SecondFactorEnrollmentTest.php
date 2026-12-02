@@ -122,7 +122,7 @@ class SecondFactorEnrollmentTest extends IntegrationTestCase
 
         // a secret provisioned before the key was registered cannot be verified either
         $this->setOtp(self::SECRET, false);
-        $tfa = new TwoFactorAuth();
+        $tfa = new TwoFactorAuth(qrcodeprovider: Configure::read('OneTimePasswordAuthenticator.qrcodeprovider'));
         $this->assertRefused($this->withToken(
             '/auth/otp_verify_check',
             'POST',
@@ -136,7 +136,7 @@ class SecondFactorEnrollmentTest extends IntegrationTestCase
         // a user who registered both factors earlier can still pass the second step with OTP
         [$login] = $this->loginAndRegister();
         $this->setOtp(self::SECRET, true);
-        $tfa = new TwoFactorAuth();
+        $tfa = new TwoFactorAuth(qrcodeprovider: Configure::read('OneTimePasswordAuthenticator.qrcodeprovider'));
 
         $check = $this->withToken('/auth/otp_verify_check', 'POST', ['code' => $tfa->getCode(self::SECRET)], $login['access_token']);
         $this->assertSame('success', $check['status'] ?? null, (string)$this->_response->getBody());

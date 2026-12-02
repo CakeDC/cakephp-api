@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Extension;
@@ -74,7 +74,8 @@ class PaginateExtension extends Extension implements EventListenerInterface
     {
         $data = $action->getData();
         $pageField = $this->getConfig('pageField');
-        if (!empty($data[$pageField]) && is_numeric($data[$pageField])) {
+        // Query::page() refuses a page below 1
+        if (!empty($data[$pageField]) && is_numeric($data[$pageField]) && (int)$data[$pageField] >= 1) {
             return (int)$data[$pageField];
         }
 
@@ -95,8 +96,10 @@ class PaginateExtension extends Extension implements EventListenerInterface
         if (empty($maxLimit)) {
             $maxLimit = $this->getConfig('defaultLimit');
         }
-        if (!empty($limitField) && !empty($data[$limitField]) && is_numeric($data[$limitField])) {
-            return min((int)$data[$limitField], $maxLimit);
+        // a limit below 1 falls back to the maximum; a negative LIMIT is an SQL error or no limit at all
+        $requested = empty($limitField) ? null : $data[$limitField] ?? null;
+        if (is_numeric($requested) && (int)$requested >= 1) {
+            return min((int)$requested, $maxLimit);
         }
 
         return $maxLimit;

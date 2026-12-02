@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Extension;
@@ -58,6 +58,16 @@ class CursorPaginationExtensionTest extends IntegrationTestCase
         $this->assertEquals(null, Hash::get($result, 'pagination.max_id'));
         $this->assertEquals('http://example.com/api/articles?since_id=15', Hash::get($result, 'pagination.links.prev'));
         $this->assertEquals('http://example.com/api/articles?max_id=1', Hash::get($result, 'pagination.links.next'));
+    }
+
+    public function testNegativeCountFallsBackToTheDefaultCount(): void
+    {
+        // a negative count used to reach the query: an SQL error on mysql and pgsql, no limit on sqlite
+        $this->sendRequest('/articles', 'GET', ['count' => -1]);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertEquals(20, Hash::get($result, 'pagination.count'));
+        $this->assertCount(15, $result['data']);
     }
 
     public function testListWithConfigCount(): void

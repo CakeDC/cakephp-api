@@ -152,12 +152,21 @@ trait SoftwareAuthenticatorTrait
      * @param string $credentialId Credential id.
      * @param string $challenge Base64url challenge from the request options.
      * @param int $signCount Signature counter.
+     * @param array<string, mixed> $clientData Members of the client data to add or replace, such as `origin`.
      * @return array
      */
-    protected function assertion(OpenSSLAsymmetricKey $key, string $credentialId, string $challenge, int $signCount = 1): array
-    {
+    protected function assertion(
+        OpenSSLAsymmetricKey $key,
+        string $credentialId,
+        string $challenge,
+        int $signCount = 1,
+        array $clientData = [],
+    ): array {
         $authData = hash('sha256', self::RP_ID, true) . chr(0x05) . pack('N', $signCount); // user present, user verified
-        $clientData = json_encode(['type' => 'webauthn.get', 'challenge' => $challenge, 'origin' => self::ORIGIN], JSON_THROW_ON_ERROR);
+        $clientData = json_encode(
+            $clientData + ['type' => 'webauthn.get', 'challenge' => $challenge, 'origin' => self::ORIGIN],
+            JSON_THROW_ON_ERROR,
+        );
         $this->assertTrue(openssl_sign($authData . hash('sha256', $clientData, true), $signature, $key, OPENSSL_ALGO_SHA256));
 
         return [
@@ -167,7 +176,7 @@ trait SoftwareAuthenticatorTrait
             'response' => [
                 'clientDataJSON' => static::b64url($clientData),
                 'authenticatorData' => static::b64url($authData),
-                'signature' => base64_encode((string)$signature),
+                'signature' => base64_encode($signature),
             ],
         ];
     }

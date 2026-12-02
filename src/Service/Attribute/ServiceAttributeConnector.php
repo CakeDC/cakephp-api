@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Attribute;
@@ -192,15 +192,20 @@ class ServiceAttributeConnector
      * @param \CakeDC\Api\Service\Attribute\ApiRoute $route Route attribute.
      * @return void
      */
-    protected function connectRoute(Service $service, array $state, string $actionClass, string $actionName, ApiRoute $route): void
-    {
+    protected function connectRoute(
+        Service $service,
+        array $state,
+        string $actionClass,
+        string $actionName,
+        ApiRoute $route,
+    ): void {
         $path = trim($state['scopePath'], '/') . '/' . trim($route->path, '/');
         $path = trim($path, '/');
 
         $options = [
             'method' => (array)$route->method,
             'mapCors' => $route->mapCors,
-        ] + $route->defaults;
+        ] + array_merge($state['scopeDefaults'], $route->defaults);
 
         if ($path !== '') {
             $options['path'] = $path;

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action;
@@ -30,7 +30,7 @@ class Result
     /**
      * Response data
      *
-     * @var array|mixed
+     * @var mixed|array
      */
     protected $data;
 
@@ -42,7 +42,7 @@ class Result
     /**
      * Exception structure
      */
-    protected ?\Exception $exception = null;
+    protected ?Exception $exception = null;
 
     /**
      * Result constructor.
@@ -63,7 +63,7 @@ class Result
     /**
      * Gets a result data.
      *
-     * @return array|mixed
+     * @return mixed|array
      */
     public function getData(): mixed
     {
@@ -73,7 +73,7 @@ class Result
     /**
      * Sets a result data.
      *
-     * @param array|mixed $value data to be delivered for the api
+     * @param mixed|array $value data to be delivered for the api
      * @return self
      */
     public function setData($value): self
@@ -122,7 +122,7 @@ class Result
      * @param \Exception $value exception to be delivered for the api
      * @return self
      */
-    public function setException(\Exception $value): self
+    public function setException(Exception $value): self
     {
         $this->exception = $value;
 
@@ -145,7 +145,7 @@ class Result
      * Gets a result payload.
      *
      * @param string $key Payload key.
-     * @return array|null|mixed Payload
+     * @return mixed|array|null Payload
      */
     public function getPayload(?string $key = null): mixed
     {
@@ -185,7 +185,7 @@ class Result
             'data' => $this->data,
             'payload' => $this->payload,
         ];
-        if ($this->exception instanceof \Exception) {
+        if ($this->exception instanceof Exception) {
             $info['exception'] = $this->exception->getMessage();
             $info['exceptionStack'] = $this->exception->getTraceAsString();
         }

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service;
@@ -20,6 +20,7 @@ use Cake\Core\ContainerInterface;
 use Cake\Datasource\Exception\RecordNotFoundException;
 use Cake\Event\EventDispatcherInterface;
 use Cake\Event\EventDispatcherTrait;
+use Cake\Event\EventInterface;
 use Cake\Event\EventListenerInterface;
 use Cake\Event\EventManager;
 use Cake\Http\Response;
@@ -38,6 +39,7 @@ use CakeDC\Api\Service\Exception\MissingParserException;
 use CakeDC\Api\Service\Exception\MissingRendererException;
 use CakeDC\Api\Service\Renderer\BaseRenderer;
 use CakeDC\Api\Service\RequestParser\BaseParser;
+use CakeDC\Api\Utility\LegacyMemberGuard;
 use Exception;
 use ReflectionClass;
 use ReflectionNamedType;
@@ -102,12 +104,12 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
     /**
      * Parser class to process the HTTP request.
      */
-    protected ?\CakeDC\Api\Service\RequestParser\BaseParser $parser = null;
+    protected ?BaseParser $parser = null;
 
     /**
      * Renderer class to build the HTTP response.
      */
-    protected ?\CakeDC\Api\Service\Renderer\BaseRenderer $renderer = null;
+    protected ?BaseRenderer $renderer = null;
 
     /**
      * The parser class.
@@ -129,12 +131,12 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
     /**
      * Parent service instance.
      */
-    protected ?\CakeDC\Api\Service\Service $parentService = null;
+    protected ?Service $parentService = null;
 
     /**
      * Service Action Result object.
      */
-    protected ?\CakeDC\Api\Service\Action\Result $result = null;
+    protected ?Result $result = null;
 
     /**
      * Base url for service.
@@ -146,24 +148,24 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
     /**
      * Request
      */
-    protected ?\Cake\Http\ServerRequest $request = null;
+    protected ?ServerRequest $request = null;
 
     /**
      * Request
      */
-    protected \Cake\Http\Response $response;
+    protected Response $response;
 
     protected string $corsSuffix = '_cors';
 
     /**
      * Extension registry.
      */
-    protected ?\CakeDC\Api\Service\ExtensionRegistry $_extensions = null;
+    protected ?ExtensionRegistry $_extensions = null;
 
     /**
      * Action instance populated on prepare step.
      */
-    protected ?\CakeDC\Api\Service\Action\Action $action = null;
+    protected ?Action $action = null;
 
     /**
      * Container
@@ -180,6 +182,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      */
     public function __construct(array $config = [])
     {
+        LegacyMemberGuard::check($this, LegacyMemberGuard::SERVICE);
         if (isset($config['request'])) {
             $this->setRequest($config['request']);
         }
@@ -232,7 +235,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
     public function initialize(): void
     {
         if ($this->name === null) {
-            $className = (new \ReflectionClass($this))->getShortName();
+            $className = (new ReflectionClass($this))->getShortName();
             $this->setName(Inflector::underscore(str_replace('Service', '', $className)));
         }
 
@@ -401,6 +404,8 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
             $mapList[$alias] = $map;
             $mapList[$alias] += ['method' => 'GET', 'path' => '', 'action' => $alias];
             if ($mapCors) {
+                // the route name belongs to the action route only
+                unset($map['name']);
                 $map['method'] = 'OPTIONS';
                 $map += ['path' => '', 'action' => $alias . $this->corsSuffix];
                 $mapList[$alias . $this->corsSuffix] = $map;
@@ -417,7 +422,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      *
      * Returns an URL pointing to a combination of controller and action.
      *
-     * @param string|array|null $route An array specifying any of the following:
+     * @param array|string|null $route An array specifying any of the following:
      *   'controller', 'action', 'plugin' additionally, you can provide routed
      *   elements or query string parameters. If string it can be name any valid url
      *   string.
@@ -625,7 +630,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
             $service->setParentService($this);
         }
         $action = $route['action'];
-        [$namespace, $serviceClass] = namespaceSplit($service instanceof \CakeDC\Api\Service\Service ? $service::class : self::class);
+        [$namespace, $serviceClass] = namespaceSplit($service instanceof Service ? $service::class : self::class);
         $actionPrefix = substr($serviceClass, 0, -7);
         $actionClass = $namespace . '\\Action\\' . $actionPrefix . Inflector::camelize($action) . 'Action';
         if (class_exists($actionClass)) {
@@ -749,10 +754,10 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      */
     public function getResult(): Result
     {
-        if ($this->parentService instanceof \CakeDC\Api\Service\Service) {
+        if ($this->parentService instanceof Service) {
             return $this->parentService->getResult();
         }
-        if (!$this->result instanceof \CakeDC\Api\Service\Action\Result) {
+        if (!$this->result instanceof Result) {
             $this->result = new Result();
         }
 
@@ -767,7 +772,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      */
     public function setResult(Result $result)
     {
-        if ($this->parentService instanceof \CakeDC\Api\Service\Service) {
+        if ($this->parentService instanceof Service) {
             $this->parentService->setResult($result);
 
             return $this;
@@ -785,11 +790,11 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      */
     public function respond(?Result $result = null): Response
     {
-        if (!$result instanceof \CakeDC\Api\Service\Action\Result) {
+        if (!$result instanceof Result) {
             $result = $this->getResult();
         }
         $this->setResponse($this->getResponse()->withStatus($result->getCode()));
-        if ($result->getException() instanceof \Exception) {
+        if ($result->getException() instanceof Exception) {
             $this->getRenderer()
                  ->error($result->getException());
         } else {
@@ -861,9 +866,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
         if ($route['mapCors']) {
             $this->actionsClassMap[$actionName . $this->corsSuffix] = DummyAction::class;
         }
-        if (!isset($route['path'])) {
-            $route['path'] = $actionName;
-        }
+        $route['path'] ??= $actionName;
         $this->actions[$actionName] = $route;
     }
 
@@ -880,9 +883,10 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
     public function addAction(string $actionName, array $route): void
     {
         $route += ['mapCors' => false];
-        if (!isset($route['path'])) {
-            $route['path'] = $actionName;
+        if ($route['mapCors']) {
+            $this->actionsClassMap[$actionName . $this->corsSuffix] = DummyAction::class;
         }
+        $route['path'] ??= $actionName;
         $this->actions[$actionName] = $route;
     }
 
@@ -940,7 +944,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      */
     public function getExtensions(): ExtensionRegistry
     {
-        if (!$this->_extensions instanceof \CakeDC\Api\Service\ExtensionRegistry) {
+        if (!$this->_extensions instanceof ExtensionRegistry) {
             $this->_extensions = new ExtensionRegistry($this);
         }
 
@@ -955,7 +959,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      */
     public function setExtensions(?ExtensionRegistry $extensions): self
     {
-        if (!$extensions instanceof \CakeDC\Api\Service\ExtensionRegistry) {
+        if (!$extensions instanceof ExtensionRegistry) {
             $extensions = new ExtensionRegistry($this);
         }
         $this->_extensions = $extensions;
@@ -976,8 +980,8 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
         }
         $registry = $this->getExtensions();
         $extensions = $registry->normalizeArray($this->extensions);
-        foreach ($extensions as $properties) {
-            $instance = $registry->load($properties['class'], $properties['config']);
+        foreach ($extensions as $name => $config) {
+            $instance = $registry->load((string)$name, $config);
             $this->_eventManager->on($instance);
         }
     }
@@ -1032,7 +1036,7 @@ abstract class Service implements EventListenerInterface, EventDispatcherInterfa
      * @param bool $forceCors Force cors.
      * @return \Cake\Event\EventInterface
      */
-    public function triggerBeforeDispatch($forceCors = false): \Cake\Event\EventInterface
+    public function triggerBeforeDispatch($forceCors = false): EventInterface
     {
         return $this->dispatchEvent('Service.beforeDispatch', ['service' => $this, 'force' => $forceCors]);
     }

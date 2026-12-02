@@ -35,32 +35,32 @@ The filename should follow the same nomenclature. However, the location of the f
 
 Service layer contemplates a versioned API if it is enabled by settings. Enabling it allow you to scale your **Services** by versioning them as your applications grows. The benefit of this isn't so obvious when developing your application internally, yet becomes very important if you expose your service as an external API.
 
-The *version* of your **Service** is determined by convention, this being the name of the subdirectory under ```app/Service/```, or in a plugin. For example, if the first version of your ```ExampleService``` were to be "v1", you'd create file ```app/Service/v1/ExampleService.php``` in ```App\Service\v1``` namespace.
+The *version* of your **Service** is determined by convention, this being the name of the subdirectory under ```src/Service/```, or in a plugin. For example, if the first version of your ```ExampleService``` were to be "v1", you'd create file ```src/Service/v1/ExampleService.php``` in ```App\Service\v1``` namespace.
 
 
-You can then create a new version of your **Service** by simply creating a new class under ```app/Service/v2/ExampleService.php```. **Services** may also be loaded from plugins using dot notation.
+You can then create a new version of your **Service** by simply creating a new class under ```src/Service/v2/ExampleService.php```. **Services** may also be loaded from plugins using dot notation.
 
 ### Routing
 
-Returning back to newly created FooService class. It must have declared ```loadRoutes``` method that defines this service behavior. Inside this method we should not use default Router class, because we should not rewrite current cakephp router states during our service url analyze. Instead api plugin provide ```ApiRouter```.
+Returning back to newly created FooService class. It can override the ```loadRoutes``` method that defines this service behavior. Inside this method we should not use default Router class, because we should not rewrite current cakephp router states during our service url analyze. Instead api plugin provide ```ApiRouter```.
 
 Imagine we want to have /foo/publish action that should accept HTTP POST requests.
 In this case we define next ```loadRoutes``` function.
 
 ```php
 
-    public function loadRoutes()
+    public function loadRoutes(): void
     {
-        ApiRouter::scope('/', $this->routerDefaultOptions(), function (RouteBuilder $routes) {
-            $routes->extensions($this->_extensions);
-            $options = [
+        $builder = ApiRouter::createRouteBuilder('/', []);
+        $builder->scope('/', function (RouteBuilder $routes): void {
+            $routes->setExtensions($this->routeExtensions);
+            $routes->resources($this->getName(), [
                 'map' => [
-                    'publish' => ['action' => 'publish', 'method' => 'POST', 'path' => ''],
-                ]
-            ];
-            $routes->resources($this->name(), $options);
+                    'publish' => ['action' => 'publish', 'method' => 'POST', 'path' => 'publish'],
+                ],
+            ]);
         });
-	}
+    }
 ```
 
 ### Action loading and mapping
@@ -72,10 +72,10 @@ In this case all actions supposed to located in Action sub-namespace.
 
 So if we have ```App\Service\FooService``` service and want to add ```publish``` action then we should create file ```App\Service\Action\FooPublishAction```, where ```Action``` that belongs to namespace ```App\Service\Action``` and class defined is 3 parts: **Foo** is a camelized service name, **Publish** is a camelized action name, and **Action** is a suffix.
 
-Second loading strategy could be achieved used ``` $_actionsClassMap ``` property. It contains map of action names and full class names, eg.
+Second loading strategy could be achieved used ``` $actionsClassMap ``` property. It contains map of action names and full class names, eg.
 
 ```php
-    protected $_actionsClassMap = [
+    protected array $actionsClassMap = [
         'index' => '\CakeDC\Api\Service\Action\CrudIndexAction',
         'view' => '\CakeDC\Api\Service\Action\CrudViewAction',
     ];
@@ -162,10 +162,12 @@ Suported next renderers:
 * JSend JSON object in JSend format. This is default renderer that configured in config/api.php configuration file.
 * Raw - returns data as it is provided.
 * Xml - format result data as xml.
+* File - sends a file from disk.
+* Flysystem - sends a file from a league/flysystem 3 filesystem.
 
 ### JSend Response structure
 
-Each JSend object on top level has result and data items.
+Each JSend object on top level has status and data items.
 Additionally all metadata appended here too.
 
 ### Exceptions
@@ -175,10 +177,8 @@ Additionally all metadata appended here too.
 Links is a information how current api endpoint related with other endpoints.
 
 If we will talk about crud actions there defined next links:
-* index - have links to add action.
-* add - have links to index action.
-* edit - have links to edit, delete and index actions.
-* view - have links to edit, delete and index actions. Have links to index action of all nested services.
+* index - have links to itself and to add action.
+* view - have links to itself, edit, delete and index actions. Have links to index action of all nested services.
 
 #### Pagination/
 
@@ -188,7 +188,7 @@ By default the **Service** automatically handles many of the common errors in a 
 
 * **401 Unauthorized:** If authentication is required but fails for the request.
 * **403 Forbidden:** If a private method is requested or the action is blacklisted.
-* **404 Not Found:** If the method is not defined on the **Service** class.
-* **405 Method Not Allowed:** If an invalid HTTP method is used for the request.
+* **404 Not Found:** If no route or record matches, also for a wrong HTTP method.
+* **422 Unprocessable Entity:** If the action input fails validation.
 * **409 Conflict:** If required arguments are missing from the request.
 * **500 Internal Server Error:** If an error is thrown and not handled by the **Service**.

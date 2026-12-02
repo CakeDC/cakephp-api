@@ -51,9 +51,9 @@ use CakeDC\Api\Service\Action\CrudAction;
 
 class ViewAction extends CrudAction
 {
-    public function execute()
+    public function execute(): mixed
     {
-        $user = $this->_getEntity($this->_id);
+        $user = $this->getEntity($this->id);
 
         return $this->transform($user, UserTransformer::class);
     }
@@ -69,18 +69,20 @@ The `transform()` method automatically handles collections:
 namespace App\Service\AppUsers;
 
 use App\Transformer\UserTransformer;
-use CakeDC\Api\Service\Action\CrudIndexAction;
+use CakeDC\Api\Service\Action\CrudAction;
 
-class IndexAction extends CrudIndexAction
+class IndexAction extends CrudAction
 {
-    public function execute()
+    public function execute(): mixed
     {
-        $users = $this->_getEntities();
+        $users = $this->getEntities();
 
         return $this->transform($users, UserTransformer::class);
     }
 }
 ```
+
+Extend `CrudAction`, not `CrudIndexAction`: `CrudIndexAction::execute()` must return a `ResultSetInterface`, so a subclass cannot return the transformed array.
 
 ## Helper Methods
 
@@ -306,9 +308,9 @@ use CakeDC\Api\Service\Action\CrudAction;
 
 class ViewAction extends CrudAction
 {
-    public function execute()
+    public function execute(): mixed
     {
-        $user = $this->_getEntity($this->_id);
+        $user = $this->getEntity($this->id);
         $identity = $this->getIdentity();
 
         $transformer = new SecureUserTransformer();
@@ -324,28 +326,28 @@ class ViewAction extends CrudAction
 
 ## Paginated Results
 
-The `transform()` method automatically preserves pagination metadata:
+The Paginate extension adds `pagination` to the result payload, not to the value that `getEntities()` returns, so it is kept when the action returns transformed rows:
 
 ```php
 <?php
 namespace App\Service\AppUsers;
 
 use App\Transformer\UserTransformer;
-use CakeDC\Api\Service\Action\CrudIndexAction;
+use CakeDC\Api\Service\Action\CrudAction;
 
-class IndexAction extends CrudIndexAction
+class IndexAction extends CrudAction
 {
-    public function execute()
+    public function execute(): mixed
     {
-        // If pagination extension is enabled, result will be:
-        // ['data' => [...], 'pagination' => [...]]
-        $result = $this->_getEntities();
+        // the Paginate extension limits the query and sets `pagination` on the result
+        $result = $this->getEntities();
 
-        // transform() preserves pagination structure
         return $this->transform($result, UserTransformer::class);
     }
 }
 ```
+
+An array that already has the `data` and `pagination` keys is kept in that shape: `transform()` transforms the rows under `data` only.
 
 ## Best Practices
 
@@ -363,7 +365,7 @@ All transformers must implement `TransformerInterface`:
 ```php
 interface TransformerInterface
 {
-    public function transform($data): array;
+    public function transform(mixed $data): array;
 }
 ```
 

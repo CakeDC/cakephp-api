@@ -1,17 +1,29 @@
 <?xml version="1.0"?>
-<ruleset name="AppStandard">
-    <description>CakePHP Explorator Plugin coding standard</description>
-    <rule ref="./vendor/cakephp/cakephp-codesniffer/CakePHP">
-        <exclude name="CakePHP.Commenting.FunctionComment.MissingParamComment"/>
+<ruleset name="CakeDC Api">
+    <rule ref="CakePHP">
+        <!-- The fluent setters in Service declare `: static` and document `@return $this`. -->
         <exclude name="CakePHP.Classes.ReturnTypeHint.InvalidSelf"/>
-        <exclude name="Generic.Files.LineEndings.InvalidEOLChar"/>
-        <exclude name="Generic.Files.LineLength.TooLong"/>
-        <exclude name="Squiz.PHP.Eval.Discouraged"/>
+    </rule>
+
+    <!--
+    Adding native parameter, property or return types to public plugin classes is a BC break:
+    app subclasses that redeclare a property or override a method without the type fail, and
+    callers passing other types fail under strict_types. Enable these sniffs in the next major version.
+    -->
+    <rule ref="SlevomatCodingStandard.TypeHints.ParameterTypeHint.MissingNativeTypeHint">
+        <severity>0</severity>
+    </rule>
+    <rule ref="SlevomatCodingStandard.TypeHints.PropertyTypeHint.MissingNativeTypeHint">
+        <severity>0</severity>
     </rule>
     <rule ref="SlevomatCodingStandard.TypeHints.ReturnTypeHint.MissingNativeTypeHint">
-        <exclude-pattern>*/src/Controller/*</exclude-pattern>
+        <severity>0</severity>
     </rule>
-    <rule ref="Generic.WhiteSpace.ScopeIndent.Incorrect">
-        <exclude-pattern>templates/*</exclude-pattern>
-    </rule>
+
+    <file>config/rector/</file>
+    <file>src/</file>
+    <file>tests/</file>
+
+    <!-- Rector fixtures hold application code before and after the upgrade set -->
+    <exclude-pattern>tests/TestCase/Rector/Fixture/*</exclude-pattern>
 </ruleset>

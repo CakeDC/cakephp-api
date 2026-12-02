@@ -2,19 +2,21 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2010 - 2025, Cake Development Corporation (https://www.cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2010 - 2025, Cake Development Corporation (https://www.cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Rbac;
 
+use ArrayAccess;
 use Cake\Cache\Cache;
-use Cake\Utility\Hash;
+use CakeDC\Auth\Rbac\PermissionMatchResult;
+use Override;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LogLevel;
 
@@ -28,7 +30,7 @@ class CachedApiRbac extends ApiRbac
 {
     /**
      * Prefix of the cache key of the permissions map. The key also depends on the rules, so a changed
-     * rule list builds a new map, and maps cached by earlier versions are not read.
+     * rule list builds a new map, and maps cached by older versions are not read.
      */
     public const CACHE_KEY = 'api_permissions_map_ordered';
 
@@ -54,7 +56,7 @@ class CachedApiRbac extends ApiRbac
      * @param array $permissions permissions
      * @return void
      */
-    #[\Override]
+    #[Override]
     public function setPermissions(array $permissions): void
     {
         parent::setPermissions($permissions);
@@ -68,8 +70,11 @@ class CachedApiRbac extends ApiRbac
      */
     protected function loadPermissionsMap(): void
     {
-        $key = static::cacheKey((array)$this->permissions);
-        $this->permissionsMap = Cache::remember($key, fn(): array => $this->buildPermissionsMap(), '_cakedc_api_auth_');
+        $this->permissionsMap = Cache::remember(
+            static::cacheKey((array)$this->permissions),
+            fn(): array => $this->buildPermissionsMap(),
+            '_cakedc_api_auth_',
+        );
     }
 
     /**
@@ -92,7 +97,7 @@ class CachedApiRbac extends ApiRbac
      * @param mixed $value Rule list, rule or rule value.
      * @return mixed
      */
-    protected static function keyData($value): mixed
+    protected static function keyData(mixed $value): mixed
     {
         if (is_object($value)) {
             return ['__object' => $value::class];
@@ -108,7 +113,7 @@ class CachedApiRbac extends ApiRbac
      * Build permissions map for caching
      *
      * The map holds the position of each rule in the permissions list, not the rule, so the rules are
-     * always read from the current list.
+     * always read from the current list, in the same order as ApiRbac checks them.
      *
      * @return array<string, array<string, array<int, int>>>
      */
@@ -118,7 +123,8 @@ class CachedApiRbac extends ApiRbac
             if ($default !== null && !array_key_exists($key, $permission)) {
                 return [$default, '_'];
             }
-            if (!array_key_exists($key, $permission) || $permission[$key] == false || $permission[$key] == null) {
+            // the loose comparison also covers null, an empty string and an empty array
+            if (!array_key_exists($key, $permission) || $permission[$key] == false) {
                 return ['_'];
             }
             $item = $permission[$key];
@@ -136,7 +142,7 @@ class CachedApiRbac extends ApiRbac
                 $this->log(sprintf(
                     'Permission rule %d has no `service` or `action`, or has a `user` key: '
                     . 'it denies every request that reaches it',
-                    $index + 1
+                    $index + 1,
                 ), LogLevel::WARNING);
             }
             if (!$this->isIndexable($permission)) {
@@ -159,16 +165,17 @@ class CachedApiRbac extends ApiRbac
     /**
      * Match against permissions using cached map
      *
-     * @param array|\ArrayAccess $user current user array
+     * @param \ArrayAccess|array $user current user array
      * @param \Psr\Http\Message\ServerRequestInterface $request request
      * @return bool true if there is a match in permissions
      */
-    #[\Override]
-    public function checkPermissions(array|\ArrayAccess $user, ServerRequestInterface $request): bool
+    #[Override]
+    public function checkPermissions(array|ArrayAccess $user, ServerRequestInterface $request): bool
     {
-        $roleField = $this->getConfig('role_field');
-        $defaultRole = $this->getConfig('default_role');
-        $role = Hash::get($user, $roleField, $defaultRole);
+        $role = $this->userRole($user);
+        if ($role === null) {
+            return false;
+        }
 
         $service = $request->getAttribute('service');
         if ($service === null) {
@@ -176,24 +183,15 @@ class CachedApiRbac extends ApiRbac
         }
 
         $target = (array)$request->getAttribute(self::TARGET_ATTRIBUTE);
-        $candidates = $target['service'] ?? null;
-        if ($candidates === null) {
-            // ApiRbac checks the service of the action, which is the inner service on nested routes
-            $candidates = [$service->getName()];
-            $action = $service->getAction();
-            if ($action !== null) {
-                $candidates[] = $action->getService()->getName();
-            }
-        }
-        $candidates = (array)$candidates;
+        // ApiRbac checks the service of the action, which is the inner service on nested routes
+        $candidates = (array)($target['service']
+            ?? [$service->getName(), $service->getAction()->getService()->getName()]);
 
-        // the map only narrows down the rules; each one is still matched, in the order of the
-        // permissions list, so the first matching rule decides as in ApiRbac
+        // the map only narrows down the rules; matchPermission() still checks each one, in the
+        // order of the permissions list, so the first matching rule decides as in ApiRbac
         $rules = [];
-        // a role that is not a plain name, such as a list of roles, is left to the rule matching
-        $anyRole = !is_string($role) && !is_int($role);
         foreach ($this->permissionsMap as $mapRole => $services) {
-            if (!$anyRole && !$this->matchOrAsterisk((string)$mapRole, $role, true)) {
+            if (!$this->matchOrAsterisk((string)$mapRole, $role, true)) {
                 continue;
             }
             foreach ($services as $mapService => $serviceRules) {
@@ -211,7 +209,7 @@ class CachedApiRbac extends ApiRbac
             }
             $permission = $permissions[$index];
             $matchResult = $this->matchPermission($permission, $user, $role, $request);
-            if ($matchResult instanceof \CakeDC\Auth\Rbac\PermissionMatchResult) {
+            if ($matchResult instanceof PermissionMatchResult) {
                 if ($this->getConfig('log')) {
                     $this->log($matchResult->getReason(), LogLevel::DEBUG);
                 }
@@ -226,8 +224,8 @@ class CachedApiRbac extends ApiRbac
     /**
      * Whether a rule can be stored under its role and service keys.
      *
-     * Rules that ApiRbac refuses for every request (no `service` or `action`, or a `user` key), and
-     * rules whose role or service is not a plain name, such as a callable, are not.
+     * Rules that ApiRbac refuses for every request, and rules whose role or service is not a plain
+     * name, such as a callable or a Rule, are not.
      *
      * @param array $permission Permission rule.
      * @return bool
@@ -242,12 +240,9 @@ class CachedApiRbac extends ApiRbac
                 continue;
             }
             $value = $permission[$key];
-            // a `className` array is a Rule, which ApiRbac evaluates for every request
-            if (is_array($value) && isset($value['className'])) {
-                return false;
-            }
-            // so is a callable, including a function name such as `'file'`
-            if (is_callable($value)) {
+            // a `className` array is a Rule, and a callable (a function name such as `'file'` too) is
+            // called: ApiRbac evaluates both for every request
+            if ((is_array($value) && isset($value['className'])) || is_callable($value)) {
                 return false;
             }
             foreach (is_array($value) ? $value : [$value] as $name) {
@@ -279,10 +274,10 @@ class CachedApiRbac extends ApiRbac
      * Whether rules stored under a service key can apply to one of the service names.
      *
      * Uses the same comparison as ApiRbac, so `Auth` matches the `auth` service. Rules with an
-     * empty service (key `_`) are kept and left to the rule matching.
+     * empty service (key `_`) are kept and left to matchPermission().
      *
      * @param string $mapService Service key of the map.
-     * @param array $candidates Service names of the request.
+     * @param array<string> $candidates Service names of the request.
      * @return bool
      */
     protected function matchesAnyService(string $mapService, array $candidates): bool

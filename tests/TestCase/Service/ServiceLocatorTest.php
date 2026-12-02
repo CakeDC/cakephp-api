@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service;
@@ -18,6 +18,8 @@ use CakeDC\Api\Service\FallbackService;
 use CakeDC\Api\Service\Locator\ServiceLocator;
 use CakeDC\Api\Service\Service;
 use CakeDC\Api\Service\ServiceRegistry;
+use CakeDC\Api\Test\App\Service\ArticlesService;
+use CakeDC\Api\Test\App\Service\v1\ArticlesService as V1ArticlesService;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\TestSuite\TestCase;
 use RuntimeException;
@@ -32,7 +34,7 @@ class ServiceLocatorTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Configure::write('Api.ServiceFallback', \CakeDC\Api\Service\FallbackService::class);
+        Configure::write('Api.ServiceFallback', FallbackService::class);
         Configure::write('Api.useVersioning', false);
         Configure::write('Api.versionPrefix', 'v');
         Configure::delete('Api.defaultVersion');
@@ -68,7 +70,7 @@ class ServiceLocatorTest extends TestCase
     {
         $locator = new ServiceLocator();
         $service = $locator->get('articles', $this->buildOptions());
-        $this->assertInstanceOf(\CakeDC\Api\Test\App\Service\ArticlesService::class, $service);
+        $this->assertInstanceOf(ArticlesService::class, $service);
     }
 
     public function testVersioningResolvesVersionedService(): void
@@ -76,7 +78,7 @@ class ServiceLocatorTest extends TestCase
         Configure::write('Api.useVersioning', true);
         $locator = new ServiceLocator();
         $service = $locator->get('articles', $this->buildOptions(version: 'v1'));
-        $this->assertInstanceOf(\CakeDC\Api\Test\App\Service\v1\ArticlesService::class, $service);
+        $this->assertInstanceOf(V1ArticlesService::class, $service);
         $this->assertSame('articles', $service->getName());
     }
 
@@ -86,7 +88,7 @@ class ServiceLocatorTest extends TestCase
         Configure::write('Api.defaultVersion', '1');
         $locator = new ServiceLocator();
         $service = $locator->get('articles', $this->buildOptions());
-        $this->assertInstanceOf(\CakeDC\Api\Test\App\Service\v1\ArticlesService::class, $service);
+        $this->assertInstanceOf(V1ArticlesService::class, $service);
     }
 
     public function testVersioningUnresolvedVersionFallsBack(): void
@@ -95,7 +97,7 @@ class ServiceLocatorTest extends TestCase
         Configure::write('Api.useVersioning', true);
         $locator = new ServiceLocator();
         $service = $locator->get('articles', $this->buildOptions(version: 'ver1'));
-        $this->assertInstanceOf(\CakeDC\Api\Service\FallbackService::class, $service);
+        $this->assertInstanceOf(FallbackService::class, $service);
     }
 
     public function testGetResolvesExistingService(): void
@@ -144,8 +146,8 @@ class ServiceLocatorTest extends TestCase
     public function testSetConfigAliasOptions(): void
     {
         $locator = new ServiceLocator();
-        $locator->setConfig('custom', ['className' => \CakeDC\Api\Test\App\Service\ArticlesService::class]);
-        $this->assertSame(['className' => \CakeDC\Api\Test\App\Service\ArticlesService::class], $locator->getConfig('custom'));
+        $locator->setConfig('custom', ['className' => ArticlesService::class]);
+        $this->assertSame(['className' => ArticlesService::class], $locator->getConfig('custom'));
     }
 
     public function testSetConfigArrayOverwrites(): void

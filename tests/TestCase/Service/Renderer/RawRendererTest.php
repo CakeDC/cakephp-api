@@ -2,18 +2,19 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service\Renderer;
 
 use Cake\Core\Configure;
+use Cake\Http\Response;
 use CakeDC\Api\Exception\UnauthenticatedException;
 use CakeDC\Api\Service\Action\Result;
 use CakeDC\Api\Service\FallbackService;
@@ -29,7 +30,7 @@ class RawRendererTest extends TestCase
 
     public $request;
 
-    public ?\CakeDC\Api\Service\FallbackService $Service = null;
+    public ?FallbackService $Service = null;
 
     /**
      * setUp method
@@ -61,7 +62,7 @@ class RawRendererTest extends TestCase
      */
     public function testRendererInitializeByClassName(): void
     {
-        $response = $this->createStub(\Cake\Http\Response::class);
+        $response = $this->createStub(Response::class);
 
         $this->_initializeRequest([], 'GET', ['response' => $response]);
         $serviceOptions = [
@@ -83,7 +84,7 @@ class RawRendererTest extends TestCase
     public function testRendererSuccess(): void
     {
         $response = $this
-            ->getMockBuilder(\Cake\Http\Response::class)
+            ->getMockBuilder(Response::class)
             ->onlyMethods(['withStatus', 'withType', 'withStringBody'])
             ->getMock();
 
@@ -127,7 +128,7 @@ class RawRendererTest extends TestCase
     public function testRendererError(): void
     {
         $response = $this
-            ->getMockBuilder(\Cake\Http\Response::class)
+            ->getMockBuilder(Response::class)
             ->onlyMethods(['withStatus', 'withType', 'withStringBody'])
             ->getMock();
 

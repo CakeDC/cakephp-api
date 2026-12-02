@@ -2,21 +2,25 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service;
 
+use Cake\Datasource\Exception\RecordNotFoundException;
+use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Action\Result;
+use CakeDC\Api\Service\Service;
 use CakeDC\Api\Service\ServiceRegistry;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\TestSuite\TestCase;
+use RuntimeException;
 
 /**
  * Unit tests for the service event dispatch and error-code mapping.
@@ -31,7 +35,7 @@ class ServiceEventsTest extends TestCase
         parent::tearDown();
     }
 
-    protected function buildService(string $serviceName = 'articles', string $baseUrl = '/articles', array $params = [], string $method = 'GET'): \CakeDC\Api\Service\Service
+    protected function buildService(string $serviceName = 'articles', string $baseUrl = '/articles', array $params = [], string $method = 'GET'): Service
     {
         ServiceRegistry::getServiceLocator()->clear();
         $this->_initializeRequest([
@@ -61,12 +65,12 @@ class ServiceEventsTest extends TestCase
 
     public function testAfterDispatchListenerExceptionPropagates(): void
     {
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('after-dispatch boom');
         $service = $this->buildService();
         $service->dispatchPrepareAction();
         $service->getEventManager()->on('Service.afterDispatch', function (): void {
-            throw new \RuntimeException('after-dispatch boom');
+            throw new RuntimeException('after-dispatch boom');
         });
         $service->dispatchProcessAction($this->request);
     }
@@ -77,7 +81,7 @@ class ServiceEventsTest extends TestCase
         $result = $service->dispatch();
         $this->assertInstanceOf(Result::class, $result);
         $this->assertSame(404, $result->getCode());
-        $this->assertInstanceOf(\Cake\Datasource\Exception\RecordNotFoundException::class, $result->getException());
+        $this->assertInstanceOf(RecordNotFoundException::class, $result->getException());
     }
 
     public function testDispatchValidationSets422(): void
@@ -88,6 +92,6 @@ class ServiceEventsTest extends TestCase
         $result = $service->dispatch();
         $this->assertInstanceOf(Result::class, $result);
         $this->assertSame(422, $result->getCode());
-        $this->assertInstanceOf(\CakeDC\Api\Exception\ValidationException::class, $result->getException());
+        $this->assertInstanceOf(ValidationException::class, $result->getException());
     }
 }

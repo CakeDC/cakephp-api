@@ -2,17 +2,18 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service\Action\Collection;
 
+use ArrayObject;
 use Cake\ORM\TableRegistry;
 use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Action\Collection\DeleteAction;
@@ -33,7 +34,7 @@ class DeleteActionTest extends TestCase
 
     public $response;
 
-    public ?\CakeDC\Api\Service\Action\Collection\DeleteAction $Action = null;
+    public ?DeleteAction $Action = null;
 
     /**
      * setUp method
@@ -81,7 +82,7 @@ class DeleteActionTest extends TestCase
     {
         $this->expectException(ValidationException::class);
         $this->_initializeAction(
-            ['id' => 1]
+            ['id' => 1],
         );
         $this->Action->execute();
     }
@@ -115,7 +116,7 @@ class DeleteActionTest extends TestCase
         $this->expectExceptionMessage('Validation failed');
         $this->_initializeAction([
             ['not-id' => 'something'],
-            ['blank' => new \ArrayObject()],
+            ['blank' => new ArrayObject()],
         ]);
 
         $this->Action->execute();

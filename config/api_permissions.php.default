@@ -1,13 +1,22 @@
 <?php
+/**
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ *
+ * Licensed under The MIT License
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
+ */
 
 return [
     'CakeDC/Auth.api_permissions' => [
-            [
-                'role' => '*',
-                'service' => '*',
-                'action' => '*',
-                'method' => '*',
-                'bypassAuth' => true,
-            ],
-    ]
+        [
+            'role' => '*',
+            'service' => '*',
+            'action' => '*',
+            'method' => '*',
+            'bypassAuth' => true,
+        ],
+    ],
 ];

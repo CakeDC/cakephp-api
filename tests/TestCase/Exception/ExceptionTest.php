@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Exception;
@@ -20,6 +20,7 @@ use CakeDC\Api\Exception\UnauthenticatedException;
 use CakeDC\Api\Exception\UnauthorizedException;
 use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\TestSuite\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * Unit tests for the API exception classes.
@@ -95,5 +96,38 @@ class ExceptionTest extends TestCase
     {
         $e = new ValidationException('Invalid', 400);
         $this->assertSame(400, $e->getCode());
+    }
+
+    /**
+     * @return array<string, array{class-string, string, int}>
+     */
+    public static function fileLineExceptionProvider(): array
+    {
+        return [
+            'service' => [ServiceException::class, 'Service exception', 500],
+            'unauthenticated' => [UnauthenticatedException::class, 'Unauthenticated', 401],
+            'unauthorized' => [UnauthorizedException::class, 'Unauthorized', 403],
+        ];
+    }
+
+    /**
+     * The default message is used for an empty message, and file and line can be overridden.
+     */
+    #[DataProvider('fileLineExceptionProvider')]
+    public function testDefaultMessageAndSetFileLine(string $class, string $message, int $code): void
+    {
+        $e = new $class('');
+        $this->assertSame($message, $e->getMessage());
+        $this->assertSame($code, $e->getCode());
+
+        $e->setFile('/tmp/service.php');
+        $e->setLine(17);
+        $this->assertSame('/tmp/service.php', $e->getFile());
+        $this->assertSame(17, $e->getLine());
+
+        $e->setFile();
+        $e->setLine();
+        $this->assertSame('', $e->getFile());
+        $this->assertSame(0, $e->getLine());
     }
 }

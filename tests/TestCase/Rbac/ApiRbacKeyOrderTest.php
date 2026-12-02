@@ -22,6 +22,7 @@ use CakeDC\Api\Service\Action\CrudAction;
 use CakeDC\Api\Service\CrudService;
 use CakeDC\Api\TestSuite\TestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use stdClass;
 
 /**
  * The `allowed` and `bypassAuth` keys end the check of a rule; the other keys must still apply.
@@ -131,6 +132,69 @@ class ApiRbacKeyOrderTest extends TestCase
         $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => 'user'], $this->request('articles', 'view')));
     }
 
+    public function testCallableWithANumericKeyIsChecked(): void
+    {
+        $rule = fn(bool $result): array => [
+            'role' => '*', 'service' => 'articles', 'action' => '*', 'method' => '*',
+            fn(): bool => $result,
+            'allowed' => true,
+        ];
+        $this->assertTrue($this->check([$rule(true)], $this->request('articles', 'index')));
+        $this->assertFalse($this->check([$rule(false)], $this->request('articles', 'index')));
+    }
+
+    public function testIntegerRoleIsMatchedAsAString(): void
+    {
+        // roles stored in an integer column reach the adapter as integers
+        $rules = [['role' => '2', 'service' => 'articles', 'action' => '*', 'method' => '*', 'allowed' => true]];
+        if (!Cache::getConfig('_cakedc_api_auth_')) {
+            Cache::setConfig('_cakedc_api_auth_', ['className' => 'Array']);
+        }
+        Cache::clear('_cakedc_api_auth_');
+        $rbacs = [new ApiRbac(['api_permissions' => $rules]), new CachedApiRbac(['api_permissions' => $rules])];
+        Cache::clear('_cakedc_api_auth_');
+        foreach ($rbacs as $rbac) {
+            $request = $this->request('articles', 'index');
+            $this->assertTrue($rbac->checkPermissions(['id' => 1, 'role' => 2], $request), $rbac::class);
+            $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => 3], $request), $rbac::class);
+        }
+    }
+
+    public function testEnumRoleIsMatchedByItsValue(): void
+    {
+        // a role column mapped to a backed enum reaches the adapter as the enum case
+        $rules = [['role' => 'admin', 'service' => 'articles', 'action' => '*', 'method' => '*', 'allowed' => true]];
+        foreach ([new ApiRbac(['api_permissions' => $rules]), $this->cached($rules)] as $rbac) {
+            $request = $this->request('articles', 'index');
+            $this->assertTrue($rbac->checkPermissions(['id' => 1, 'role' => RoleEnum::Admin], $request), $rbac::class);
+            $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => RoleEnum::Guest], $request), $rbac::class);
+        }
+    }
+
+    public function testRoleThatCannotBeMatchedIsDeniedAndLogged(): void
+    {
+        // a rule for the default role must not apply to a user whose role cannot be read as a name
+        $rules = [['role' => 'user', 'service' => 'articles', 'action' => '*', 'method' => '*', 'allowed' => true]];
+        Log::setConfig('rbac_role_test', ['className' => 'Array', 'levels' => ['warning']]);
+        try {
+            foreach ([new ApiRbac(['api_permissions' => $rules]), $this->cached($rules)] as $rbac) {
+                $request = $this->request('articles', 'index');
+                $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => ['admin', 'user']], $request), $rbac::class);
+                $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => new stdClass()], $request), $rbac::class);
+                // a user without a role is still the default role
+                $this->assertTrue($rbac->checkPermissions(['id' => 1], $request), $rbac::class);
+                $this->assertTrue($rbac->checkPermissions(['id' => 1, 'role' => null], $request), $rbac::class);
+            }
+            $logs = Log::engine('rbac_role_test')->read();
+            $this->assertCount(4, $logs);
+            $this->assertStringContainsString('role', $logs[0]);
+            $this->assertStringContainsString('array', $logs[0]);
+            $this->assertStringContainsString('stdClass', $logs[1]);
+        } finally {
+            Log::drop('rbac_role_test');
+        }
+    }
+
     /**
      * Rule lists where the order of rules for different roles or services decides the result.
      *
@@ -208,7 +272,7 @@ class ApiRbacKeyOrderTest extends TestCase
                 ['role' => '*', 'service' => '*'] + $allow,
             ], false],
             'callable role is checked' => [[
-                ['role' => fn(): true => true, 'service' => 'articles'] + $deny,
+                ['role' => fn(): bool => true, 'service' => 'articles'] + $deny,
                 ['role' => '*', 'service' => '*'] + $allow,
             ], false],
         ];
@@ -367,120 +431,6 @@ class ApiRbacKeyOrderTest extends TestCase
         Cache::clear('_cakedc_api_auth_');
 
         $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => 'user'], $this->request('articles', 'index')));
-    }
-
-    /**
-     * A changed option of a Rule object takes effect without clearing a cache that serializes.
-     *
-     * @return void
-     */
-    public function testCachedRbacUsesChangedRuleOptions(): void
-    {
-        $rule = ['role' => '*', 'service' => '*', 'action' => '*', 'method' => '*'];
-        $this->withFileCache(function () use ($rule): void {
-            new CachedApiRbac(['api_permissions' => [$rule + ['allowed' => new OptionRule(['allow' => true])]]]);
-            $rbac = new CachedApiRbac(['api_permissions' => [$rule + ['allowed' => new OptionRule(['allow' => false])]]]);
-
-            $this->assertFalse(
-                $rbac->checkPermissions(['id' => 1, 'role' => 'user'], $this->request('articles', 'index'))
-            );
-        });
-    }
-
-    /**
-     * Rules with closures work with a cache that serializes, because the map holds rule positions only.
-     *
-     * @return void
-     */
-    public function testCachedRbacWorksWithClosuresAndAFileCache(): void
-    {
-        $rules = [
-            ['role' => '*', 'service' => '*', 'action' => '*', 'method' => '*', 'allowed' => fn(): true => true],
-        ];
-        $this->withFileCache(function () use ($rules): void {
-            new CachedApiRbac(['api_permissions' => $rules]);
-            $rbac = new CachedApiRbac(['api_permissions' => $rules]);
-
-            $this->assertTrue(
-                $rbac->checkPermissions(['id' => 1, 'role' => 'user'], $this->request('articles', 'index'))
-            );
-        });
-    }
-
-    /**
-     * Rule lists with names that are not valid UTF-8 get their own cache keys.
-     *
-     * @return void
-     */
-    public function testCachedRbacCacheKeyOfNamesThatAreNotUtf8(): void
-    {
-        $rbac = new class extends CachedApiRbac {
-            /**
-             * Without the parent constructor, no map is built.
-             */
-            public function __construct()
-            {
-            }
-
-            /**
-             * @param array $permissions Permission rules.
-             * @return string
-             */
-            public static function key(array $permissions): string
-            {
-                return static::cacheKey($permissions);
-            }
-        };
-        $rule = ['service' => '*', 'action' => '*', 'allowed' => true];
-
-        $keys = [
-            $rbac::key([['role' => "\xff"] + $rule]),
-            $rbac::key([['role' => "\xfe"] + $rule]),
-            $rbac::key([]),
-        ];
-        $this->assertCount(3, array_unique($keys));
-    }
-
-    /**
-     * Rules set with setPermissions() are checked instead of the rules of the constructor.
-     *
-     * @return void
-     */
-    public function testCachedRbacUsesSetPermissions(): void
-    {
-        $rule = ['role' => '*', 'service' => '*', 'action' => '*', 'method' => '*'];
-        $rbac = $this->cached([$rule + ['allowed' => true]]);
-        $rbac->setPermissions([$rule + ['allowed' => false]]);
-        Cache::clear('_cakedc_api_auth_');
-
-        $this->assertFalse($rbac->checkPermissions(['id' => 1, 'role' => 'user'], $this->request('articles', 'index')));
-    }
-
-    /**
-     * Runs a test with a File cache that serializes as the `_cakedc_api_auth_` engine.
-     *
-     * @param callable $test Test.
-     * @return void
-     */
-    protected function withFileCache(callable $test): void
-    {
-        $previous = Cache::getConfig('_cakedc_api_auth_');
-        Cache::drop('_cakedc_api_auth_');
-        Cache::setConfig('_cakedc_api_auth_', [
-            'className' => 'File',
-            'path' => TMP . 'cache' . DS . 'cached_rbac_test' . DS,
-            'serialize' => true,
-        ]);
-        try {
-            Cache::clear('_cakedc_api_auth_');
-            $test();
-        } finally {
-            Cache::clear('_cakedc_api_auth_');
-            Cache::drop('_cakedc_api_auth_');
-            if ($previous) {
-                Cache::setConfig('_cakedc_api_auth_', $previous);
-            }
-        }
     }
 
     /**

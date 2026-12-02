@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Extension;
@@ -36,7 +36,7 @@ class CursorPaginateExtension extends Extension implements EventListenerInterfac
         'sinceIdField' => 'since_id',
     ];
 
-    protected \CakeDC\Api\Service\Utility\ReverseRouting $reverseRouter;
+    protected ReverseRouting $reverseRouter;
 
     /**
      * CursorPaginateExtension constructor.
@@ -142,8 +142,10 @@ class CursorPaginateExtension extends Extension implements EventListenerInterfac
         $data = $action->getData();
         $countField = $this->getConfig('countField');
         $maxCount = $this->getConfig('defaultCount');
-        if (!empty($countField) && !empty($data[$countField]) && is_numeric($data[$countField])) {
-            return min((int)$data[$countField], $maxCount);
+        // a count below 1 falls back to the default; a negative LIMIT is an SQL error or no limit at all
+        $requested = empty($countField) ? null : $data[$countField] ?? null;
+        if (is_numeric($requested) && (int)$requested >= 1) {
+            return min((int)$requested, $maxCount);
         }
 
         return $maxCount;
@@ -176,13 +178,9 @@ class CursorPaginateExtension extends Extension implements EventListenerInterfac
         $sinceId = $this->sinceId($action);
         $maxId = $this->maxId($action);
 
-        if ($newSinceId === null) {
-            $newSinceId = $sinceId;
-        }
+        $newSinceId ??= $sinceId;
 
-        if ($newMaxId === null) {
-            $newMaxId = $maxId;
-        }
+        $newMaxId ??= $maxId;
 
         $indexRoute = $action->getRoute();
         $version = $action->getService()->getVersion();

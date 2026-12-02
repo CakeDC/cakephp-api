@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Integration\Service\Action\Extension;
@@ -176,5 +176,59 @@ class CrudHateoasExtensionTest extends IntegrationTestCase
             ],
         ];
         $this->assertEquals($links, Hash::get($result, 'links'));
+    }
+
+    /**
+     * A view on a table with HasMany associations also links to the nested index of each association.
+     */
+    public function testViewWithHasManyAddsNestedIndexLinks(): void
+    {
+        $this->sendRequest('/authors/1', 'GET', []);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $links = [
+            [
+                'name' => 'self',
+                'href' => 'http://example.com/api/authors/1',
+                'rel' => '/api/authors/1',
+                'method' => 'GET',
+            ],
+            [
+                'name' => 'authors:edit',
+                'href' => 'http://example.com/api/authors/1',
+                'rel' => '/api/authors/1',
+                'method' => 'PUT',
+            ],
+            [
+                'name' => 'authors:delete',
+                'href' => 'http://example.com/api/authors/1',
+                'rel' => '/api/authors/1',
+                'method' => 'DELETE',
+            ],
+            [
+                'name' => 'authors:index',
+                'href' => 'http://example.com/api/authors',
+                'rel' => '/api/authors',
+                'method' => 'GET',
+            ],
+            [
+                'name' => 'articles:index',
+                'href' => 'http://example.com/api/authors/1/articles',
+                'rel' => '/api/authors/1/articles',
+                'method' => 'GET',
+            ],
+        ];
+        $this->assertEquals($links, Hash::get($result, 'links'));
+    }
+
+    /**
+     * Actions other than view and index get an empty links list.
+     */
+    public function testOtherActionsGetEmptyLinks(): void
+    {
+        $this->sendRequest('/articles/1', 'DELETE', []);
+        $result = $this->getJsonResponse();
+        $this->assertSuccess($result);
+        $this->assertSame([], Hash::get($result, 'links'));
     }
 }

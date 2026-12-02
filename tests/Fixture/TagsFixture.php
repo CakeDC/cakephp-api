@@ -2,18 +2,21 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\Fixture;
 
+use Cake\Database\Driver\Postgres;
+use Cake\Datasource\ConnectionInterface;
 use Cake\TestSuite\Fixture\TestFixture;
+use Override;
 
 /**
  * Class TagFixture
@@ -31,4 +34,18 @@ class TagsFixture extends TestFixture
         ['id' => 3, 'post_id' => 2, 'name' => 'tag3'],
         ['id' => 4, 'post_id' => 2, 'name' => 'tag4'],
     ];
+
+    #[Override]
+    public function insert(ConnectionInterface $db): bool
+    {
+        $result = parent::insert($db);
+
+        if ($db->getDriver() instanceof Postgres) {
+            foreach (range(1, count($this->records)) as $i) {
+                $db->execute("select nextval('tags_id_seq'::regclass)");
+            }
+        }
+
+        return $result;
+    }
 }

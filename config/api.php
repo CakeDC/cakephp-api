@@ -1,12 +1,12 @@
 <?php
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 use Authentication\AuthenticationService;
 use Authentication\Middleware\AuthenticationMiddleware;
@@ -35,6 +35,11 @@ return [
         'serviceLookupPlugins' => null,
         'lookupMode' => 'underscore',
 
+        // `legacyMemberGuard` is on unless the application sets it to the boolean false: application
+        // classes that still override a member by its pre-13.0 underscore name, which the plugin no
+        // longer calls, are refused. It has no default here, so that a value set in the application
+        // configuration is kept. See docs/Documentation/upgrading.md before turning it off.
+
         '2fa' => [
             'enabled' => false,
         ],
@@ -59,8 +64,9 @@ return [
             ],
         ],
 
+        // The JWT actions (jwt_login, jwt_refresh) and the JWT authenticator are always registered.
+        // They need both secrets, and the permission rules decide who may call them.
         'Jwt' => [
-            'enabled' => false,
             'AccessToken' => [
                 'lifetime' => 600,
                 'secret' => '',
@@ -68,6 +74,9 @@ return [
             'RefreshToken' => [
                 'lifetime' => 14 * 86400,
                 'secret' => '',
+                // Maximum age of a session in seconds, counted from login across all refreshes.
+                // null lets a session be refreshed forever, as long as each refresh is in time.
+                'maxSessionLifetime' => null,
             ],
         ],
         'Middleware' => [
@@ -102,16 +111,17 @@ return [
                 'options' => [],
                 'Action' => [
                     'default' => [
-                        //auth configuration
+                        // Configuration of the deprecated `Action::$Auth` object (removed in 15.0.0).
+                        // It does NOT control access: the request lifecycle never reads it. Access is
+                        // decided by the authentication middleware and by the rules in
+                        // config/api_permissions.php, so removing `allow` secures nothing.
                         'Auth' => [
-                            'allow' => '*', // PUBLIC ACCESS for all API endpoints, remove this line to secure
+                            'allow' => '*',
                             'authorize' => [
                                 'CakeDC/Api.Crud' => []
                             ],
                             'authenticate' => [
-                                'CakeDC/Api.Token' => [
-                                    'require_ssl' => false,
-                                ]
+                                'CakeDC/Api.Token' => [],
                             ],
                         ],
                         // default app extensions

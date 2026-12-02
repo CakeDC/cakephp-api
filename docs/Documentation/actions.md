@@ -28,10 +28,10 @@ Such service based on api plugin configuration will accesible using /api/blogs/.
 
 Of course needed to define what actions are supported by the service and inject them into the service router.
 
-One way to do it - use intialize method in service class.
+One way to do it - use initialize method in service class.
 
 ```php
-    public function initialize()
+    public function initialize(): void
     {
         parent::initialize(); 
         $this->mapAction('stats', \App\Service\Blogs\StatsAction::class, ['method' => ['GET'], 'mapCors' => true]);
@@ -47,7 +47,7 @@ Let's define it here:
 
 
 ```php
-namespace App\Api\Service\Action\Stats;
+namespace App\Service\Blogs;
 
 use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Service\Action\Action;
@@ -55,12 +55,12 @@ use CakeDC\Api\Service\Action\Action;
 class StatsAction extends Action
 {
 
-    public function validates()
+    public function validates(): bool
     {
         return true;
     }
 
-    public function execute()
+    public function execute(): mixed
     {
         return [
             'stats' => 'everything good'

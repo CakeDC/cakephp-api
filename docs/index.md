@@ -3,17 +3,19 @@
 - [Introduction](#introduction)
 - [Quickstart](#quickstart)
     - [Installing the Plugin](#installing-the-plugin)
+    - [Creating the Database Tables](#database-tables)
     - [Configuration](#configuration)
     - [Exposing Your First Resource](#exposing-your-first-resource)
     - [Next Steps](#quickstart-next-steps)
 - [Request Lifecycle](#request-lifecycle)
+    - [Overloaded Router (`ApiRouter`)](#overloaded-router)
 - [Services](#services)
     - [Service Types](#service-types)
     - [Resolving Services](#resolving-services)
     - [Defining a Custom Service](#defining-a-custom-service)
     - [Actions Map](#actions-map)
-    - [Service Extensions](#service-extensions)
     - [Attribute Routing](#attribute-routing)
+    - [Service Extensions](#service-extensions)
     - [Renderers](#renderers)
         - [JSend (Default)](#jsend-default)
         - [Json](#json)
@@ -62,7 +64,10 @@
 - [Model & JWT Refresh Tokens](#model-jwt-refresh-tokens)
 - [Testing](#testing)
 - [Console Commands](#console-commands)
+    - [`service routes`](#service-routes-command)
 - [Legacy & Obsolete Components](#legacy-obsolete-components)
+- [Upgrading to 14.x](Documentation/upgrading.md)
+- [Roadmap](Documentation/roadmap.md)
 
 <a name="introduction"></a>
 ## Introduction
@@ -76,7 +81,7 @@ The **CakePHP API** plugin exposes your CakePHP application as a REST API with a
 - **Optional versioning** — versioned service namespaces (`Service/v1`, `Service/v2`, …).
 - **Reusable extensions** — pagination, sorting, filtering, HATEOAS links, relations, CORS and nested resources.
 
-The plugin targets **CakePHP 5.x**.
+Version 14.x of the plugin needs **CakePHP 5.4** or newer and **PHP 8.3** or newer.
 
 <a name="quickstart"></a>
 ## Quickstart
@@ -96,14 +101,7 @@ Load the plugin and its configuration:
 bin/cake plugin load CakeDC/Api
 ```
 
-> [!NOTE]
-> The plugin ships its default configuration in `config/api.php`. Load it in your application's `config/bootstrap.php` (or via the manifest system) so `Configure::read('Api.*')` is populated:
-
-```php
-Cake\Core\Configure::load('api');
-```
-
-Alternatively, load the plugin and configure it in `Application::bootstrap()`:
+Alternatively, load the plugin in `Application::bootstrap()`:
 
 ```php
 // In src/Application.php
@@ -114,6 +112,20 @@ public function bootstrap(): void
     $this->addPlugin('CakeDC/Api');
 }
 ```
+
+> [!NOTE]
+> The plugin loads its default configuration (its own `config/api.php`) when it bootstraps. To change settings, create `config/api.php` in your application and name it in `Application::bootstrap()`: `Configure::write('Api.config', ['api']);`. The plugin then loads it after its defaults.
+
+<a name="database-tables"></a>
+### Creating the Database Tables
+
+JWT login stores refresh tokens in the `jwt_refresh_tokens` table, and the WebAuthn second factor stores its state in the `auth_store` table. Create both with the plugin migrations. They need [cakephp/migrations](https://github.com/cakephp/migrations) (^4.5 or ^5.0) in your application:
+
+```bash
+bin/cake migrations migrate -p CakeDC/Api
+```
+
+You can skip this step if your API uses neither JWT login nor WebAuthn.
 
 <a name="configuration"></a>
 ### Configuration
@@ -139,9 +151,8 @@ All plugin configuration lives under the `Api` configuration key. The important 
     // Service class lookup
     'lookupMode' => 'underscore',
 
-    // JWT tokens (disabled by default)
+    // JWT tokens: set both secrets to use them
     'Jwt' => [
-        'enabled' => false,
         'AccessToken' => ['lifetime' => 600, 'secret' => ''],
         'RefreshToken' => ['lifetime' => 14 * 86400, 'secret' => ''],
     ],
@@ -151,7 +162,7 @@ All plugin configuration lives under the `Api` configuration key. The important 
 ```
 
 > [!TIP]
-> JWT and 2FA are **off** by default. Enable them only when your application needs them.
+> 2FA is **off** by default. The plugin does not read `Api.Jwt.enabled`: the JWT actions and the JWT authenticator are always registered. They need `Api.Jwt.AccessToken.secret` and `Api.Jwt.RefreshToken.secret`, and your permission rules decide who may call them.
 
 <a name="exposing-your-first-resource"></a>
 ### Exposing Your First Resource
@@ -162,7 +173,7 @@ No service class is required for a basic CRUD resource. If your application has 
 GET    /api/articles          -> articles index
 GET    /api/articles/1        -> view article 1
 POST   /api/articles          -> add an article
-PUT    /api/articles/1        -> edit article 1
+PUT    /api/articles/1        -> edit article 1 (PATCH works too)
 DELETE /api/articles/1        -> delete article 1
 ```
 
@@ -183,12 +194,12 @@ A `GET /api/articles` response (JSend):
 }
 ```
 
-By default the plugin is configured for **public access** (`Auth.allow = '*'`). Read [Authorization & Permissions](#authorization-permissions) to restrict access.
+Access is decided by the RBAC rules in `config/api_permissions.php`, not by `Auth.allow`. Without that file the plugin uses its built-in rules: the login, register, password reset and account validation actions of `auth` are public, the `admin` role may do everything, the `user` role may send GET requests, and every other request is refused. If you copy `config/api_permissions.php.default` unchanged, every endpoint is public. Read [Authorization & Permissions](#authorization-permissions) before you expose data.
 
 > [!WARNING]
 > **The fallback service exposes any table by its URL — this is unsafe without an auth layer.**
 >
-> Any request to `/api/{name}` that has no service class resolves to a `FallbackService` over the table `{Name}` (pluralized). Because the default configuration is public (`Auth.allow = '*'`), an unauthenticated request to `/api/users` would return the **entire users table** — including password hashes, `api_token` values, and anything else the entity serializes.
+> Any request to `/api/{name}` that has no service class resolves to a `FallbackService` over the table `{Name}` (the camelized service name). With a rule that allows it (the shipped `api_permissions.php.default` allows every request without authentication), an unauthenticated request to `/api/users` would return the **entire users table** — including password hashes, `api_token` values, and anything else the entity serializes.
 >
 > Before going to production you **must**:
 >
@@ -208,10 +219,11 @@ Once your first endpoint works, read about [Services](#services), [Authenticatio
 A request to `/api/articles/1` is processed by the middleware chain registered in `Api.Middleware`:
 
 1. **`BodyParserMiddleware`** — parses the request body into `$request->getData()`.
-2. **`AuthenticationMiddleware`** — resolves the identity (session, form, token or JWT) and stores it in the `authentication` request attribute.
-3. **`ParseApiRequestMiddleware`** — matches the URL against `#/api/{service}{base}#` (or the versioned pattern), resolves the service, and attaches it to the request as the `service` attribute. If no service resolves, it responds with the error directly.
-4. **`AuthorizationMiddleware`** (RBAC) — checks the request against the [permissions](#authorization-permissions).
-5. **`ProcessApiRequestMiddleware`** — executes the service action and renders the result through the configured [renderer](#renderers).
+2. **`AuthenticationMiddleware`** — resolves the identity (session, form, token or JWT) and stores it in the `identity` request attribute; the `authentication` attribute holds the authentication service.
+3. **`ParseApiRequestMiddleware`** — matches the URL against `#/api/{service}{base}#` (or the versioned pattern), resolves the service, and attaches it to the request as the `service` attribute. If the action cannot be prepared, for example for an unknown route, it responds with the error directly. An exception thrown while the service is built goes to the error handling of the application.
+4. **`AuthorizationMiddleware`** — adds the authorization service (RBAC) to the request.
+5. **`RequestAuthorizationMiddleware`** — checks the request against the [permissions](#authorization-permissions).
+6. **`ProcessApiRequestMiddleware`** — executes the service action and renders the result through the configured [renderer](#renderers).
 
 The URL structure is:
 
@@ -226,7 +238,7 @@ Service and action names are **underscored** by default. For example `/api/auth/
 
 The plugin **overloads** the CakePHP `Router` with `CakeDC\Api\Routing\ApiRouter`. It is what turns a service's actions map into real resource routes at runtime:
 
-- **`resources($serviceName, $options)`** — generates the collection + item routes (`/articles`, `/articles/{id}`) from the service's actions map and HTTP methods.
+- **`ApiRouteBuilder::resources($serviceName, $options)`** (the builder that `ApiRouter::createRouteBuilder()` returns) — generates the collection + item routes (`/articles`, `/articles/{id}`) from the service's actions map and HTTP methods.
 - **`parseRequest($request)`** — resolves a URL into routing params (controller/action/pass/`_method`); it is what `Service::parseRoute()` delegates to.
 - **Reverse routing** — `ApiRouter::reverse($params)` / `ApiRouter::url($route)` rebuild a URL from route params; services expose this via `routeReverse()` and `routeUrl()`. The HATEOAS links produced by `CrudHateoas` and `ReverseRouting` rely on it.
 - **Named expressions** — `ID`, `UUID`, `YEAR`, `MONTH`, `DAY`, `ACTION` constants for route templates (e.g. `'/articles/{id}'`).
@@ -252,7 +264,7 @@ A **service** is the unit that owns an endpoint. It is responsible for:
 | `CrudService` | Abstract base for services that expose CRUD actions. |
 | `NestedCrudService` | Adds nested-resource support (e.g. `/authors/1/articles`). |
 | `AuthService` | Authentication actions: `login`, `register`, `jwt_login`, `otp_verify`, … |
-| `DescribeService` / `ListingService` | Introspection endpoints (`/api/describe`, `/api/list`). |
+| `DescribeService` / `ListingService` | Introspection endpoints (`/api/describe`, `/api/listing`). |
 | `RecaptchaService` | `validate` action using the reCaptcha trait. |
 
 <a name="resolving-services"></a>
@@ -271,6 +283,29 @@ $service = ServiceRegistry::getServiceLocator()->get('articles', [
 ]);
 ```
 
+In your own classes, such as a command or a custom action, you can use `CakeDC\Api\Service\Locator\LocatorAwareTrait` instead. Its `getServiceLocator()` returns the same `ServiceRegistry` locator, and `setServiceLocator()` replaces it for that object, for example with a test double:
+
+```php
+use Cake\Http\Response;
+use Cake\Http\ServerRequest;
+use CakeDC\Api\Service\Locator\LocatorAwareTrait;
+
+class ArticlesReport
+{
+    use LocatorAwareTrait;
+
+    public function build(ServerRequest $request, Response $response): array
+    {
+        $service = $this->getServiceLocator()->get('articles', [
+            'request' => $request,
+            'response' => $response,
+        ]);
+
+        // ...
+    }
+}
+```
+
 Resolution order (`lookupMode = underscore`):
 
 1. A class named `{App}\Service\ArticlesService` (camelized alias + `Service` suffix).
@@ -278,7 +313,7 @@ Resolution order (`lookupMode = underscore`):
 3. The **fallback service** (`Api.ServiceFallback`, i.e. `FallbackService`) — a generic CRUD service over the `Articles` table.
 
 > [!WARNING]
-> **The fallback is a catch-all.** Any endpoint with no service class silently falls back to CRUD over the matching table (`/api/users` → the `Users` table, `/api/orders` → the `Orders` table, …). Combined with the default public `Auth.allow = '*'` configuration this lets unauthenticated requests read every serialized field of those tables (e.g. `GET /api/users`).
+> **The fallback is a catch-all.** Any endpoint with no service class silently falls back to CRUD over the matching table (`/api/users` → the `Users` table, `/api/orders` → the `Orders` table, …). Combined with a permissive `api_permissions.php`, such as the unchanged `.default` file, this lets unauthenticated requests read every serialized field of those tables (e.g. `GET /api/users`).
 >
 > Treat the fallback as **development convenience only**. For production:
 >
@@ -307,20 +342,13 @@ class ArticlesService extends FallbackService
         'featured' => ['method' => ['GET'], 'path' => 'featured'],
         'data' => ['method' => ['GET'], 'path' => 'data'],
     ];
-
-    public function initialize(): void
-    {
-        parent::initialize();
-
-        $this->setTable('Articles');
-    }
 }
 ```
 
-Now `/api/articles/featured` and `/api/articles/data` are available in addition to the CRUD routes.
+Now `/api/articles/featured` and `/api/articles/data` are available in addition to the CRUD routes. Each action needs a class: `App\Service\Action\ArticlesFeaturedAction` and `App\Service\Action\ArticlesDataAction` (service name, action name, `Action`), or a class registered with `mapAction()`.
 
 > [!NOTE]
-> `FallbackService::initialize()` infers the table from the service name (`articles` → `ArticlesTable`). Override with `setTable()` when the table name differs.
+> The table is named after the service: the camelized service name (`articles` → `Articles`), not pluralized. When the table name differs, pass the `table` option, for example in the constructor: `parent::__construct($config + ['table' => 'Posts']);`. A `setTable()` call in `initialize()` has no effect, because the constructor sets the table after it.
 
 <a name="actions-map"></a>
 ### Actions Map
@@ -377,7 +405,9 @@ Each route also registers an OPTIONS (CORS) counterpart.
 
 #### Log
 
-Logs request timing for the service. Starts a timer on `Service.beforeDispatch` and logs the elapsed time (and outcome) on `Service.afterDispatch`. Useful for profiling API endpoints in development.
+Logs each request to the `api` log scope (`logs/api.log` by default): the URL, method, duration, request input and result. Starts a timer on `Service.beforeDispatch` and writes the entry on `Service.afterDispatch`. Not enabled by default; add `CakeDC/Api.Log` to a service's extensions.
+
+Values whose key contains `password`, `token`, `secret` or `authorization` are replaced with `***` in both the input and the result. The `redact` setting adds words to that list. Plain objects and traversable values are redacted too, and the exception trace, which can hold call arguments, is not logged.
 
 #### OptionsHandler
 
@@ -400,7 +430,7 @@ All renderers extend `CakeDC\Api\Service\Renderer\BaseRenderer` and implement th
 - `response(?Result $result)` — build the success body from a `Result` (data + payload).
 - `error(Exception $exception)` — build the error body when a service call throws.
 
-BaseRenderer also provides the shared `buildMessage()`, `stackTrace()`, and JSON `encode()` helpers used by the JSON-family renderers.
+BaseRenderer also provides the shared `buildMessage()` and `stackTrace()` helpers. The Json, File and Xml renderers each have their own `encode()`.
 
 <a name="jsend-default"></a>
 #### JSend (Default)
@@ -462,17 +492,17 @@ The HTTP status is set from the result code. Errors fall back to a JSON error bo
 <a name="flysystem"></a>
 #### Flysystem
 
-`CakeDC/Api.Flysystem` extends the file renderer to stream a file from a [Flysystem](https://flysystem.thephpleague.com) filesystem. The result data must contain:
+`CakeDC/Api.Flysystem` extends the file renderer to stream a file from a [Flysystem](https://flysystem.thephpleague.com) v3 filesystem. Install `league/flysystem` ^3.35.3 to use it. The result data must contain:
 
 ```php
 return [
-    'filesystem' => $filesystem, // League\Flysystem\Filesystem
+    'filesystem' => $filesystem, // League\Flysystem\FilesystemOperator
     'path' => 'reports/report.pdf',
     'name' => 'report.pdf',      // download name
 ];
 ```
 
-A missing file yields an HTTP `404`.
+A missing file yields an HTTP `404`. The `Content-Type` comes from the filesystem MIME type detection, with `application/octet-stream` as fallback.
 
 <a name="responses"></a>
 ### Responses
@@ -505,10 +535,10 @@ Validation failures return the field errors under the response `data` key:
 ```json
 {
     "status": "error",
-    "message": "Validation failed",
+    "message": "Validation on Articles failed",
     "code": 422,
     "data": {
-        "title": ["This field is required"]
+        "title": {"_required": "This field is required"}
     }
 }
 ```
@@ -528,7 +558,7 @@ The `FallbackService`/`CrudService` provide these actions out of the box:
 | `index` | `/api/articles` | GET |
 | `view` | `/api/articles/{id}` | GET |
 | `add` | `/api/articles` | POST |
-| `edit` | `/api/articles/{id}` | PUT |
+| `edit` | `/api/articles/{id}` | PUT, PATCH |
 | `delete` | `/api/articles/{id}` | DELETE |
 | `describe` | `/api/articles` | OPTIONS |
 
@@ -551,9 +581,12 @@ The `AuthService` exposes these endpoints under `/api/auth`:
 | `jwt_social_login` | POST | Social login issuing JWT tokens. |
 | `otp_verify` | GET | Fetch/verify the OTP shared secret (QR code). |
 | `otp_verify_check` | POST | Verify an OTP code. |
-| `webauthn2fa` | GET | 2FA status. |
-| `webauthn2fa_register` / `webauthn2fa_register_options` | GET/POST | Webauthn registration. |
-| `webauthn2fa_auth` / `webauthn2fa_auth_options` | GET/POST | Webauthn authentication. |
+| `two_factor_auth` | GET | 2FA status: which factors are registered and enabled. |
+| `webauthn2fa` | GET | WebAuthn status: whether the user still has to register a key. |
+| `webauthn2fa_register_options` | GET | Options for a WebAuthn registration. |
+| `webauthn2fa_register` | POST | Complete a WebAuthn registration. |
+| `webauthn2fa_auth_options` | GET | Options for a WebAuthn login. |
+| `webauthn2fa_auth` | POST | Complete a WebAuthn login. |
 
 > [!NOTE]
 > The users table is provided by the **CakeDC/Users** plugin. `ApiInitializer` resolves identities against `CakeDC/Users.Users` with the `active` finder.
@@ -653,7 +686,8 @@ Orders index queries by a single field.
 
 - Query params: `sort` and `direction` (field names via `sortField` / `directionField`).
 - Default direction: `asc`.
-- Listens to `Action.Crud.onFindEntities` and applies `orderBy`.
+- The field is checked: with the `sortableFields` setting only the listed fields are accepted, otherwise only columns of the action table that the entity does not hide. Another field is ignored and logged at debug level with the `api` scope.
+- Listens to `Action.Crud.onFindEntities` and applies `orderBy`. The `order` setting is applied after the request order.
 
 ```
 GET /api/posts?sort=title&direction=desc
@@ -692,7 +726,7 @@ Cursor-based pagination, better suited to large/fast-changing datasets than page
 <a name="extended-sort"></a>
 #### ExtendedSort
 
-Multi-field sorting. The `sort` param is a JSON-encoded associative array passed straight to `orderBy`:
+Multi-field sorting. The `sort` param is a JSON object of field and direction. Each field is checked: with the `sortableFields` setting only the listed fields are accepted, otherwise only columns of the action table that the entity does not hide. Other entries, list entries and invalid JSON are ignored and logged at debug level with the `api` scope. A direction other than `asc` or `desc` becomes `asc`. The `order` setting is applied after the request order:
 
 ```
 GET /api/posts?sort={"title":"asc","created":"desc"}
@@ -713,7 +747,11 @@ Adds a `links` collection to `index`/`view` responses describing the available a
 <a name="crud-relations"></a>
 #### CrudRelations
 
-Eager-loads **HasOne** and **BelongsTo** associations so related entities are included in `index`, `view`, and `edit` responses. Listens to `Action.Crud.onFindEntities` / `Action.Crud.onFindEntity`.
+Embeds associations on request, in `index` and `view` responses: the associations named in the `include_relations` (or `include_associations`) param, as a comma-separated list or an array, or every **HasOne** and **BelongsTo** association with `include_direct=1`. Listens to `Action.Crud.onFindEntities` / `Action.Crud.onFindEntity`.
+
+An association is embedded only when the current user may access the `index` action of the related service with a GET request, as decided by the request's authorization service (the `api_permissions.php` rules); other associations are left out. The related service is the one named after the table class of the association's target (`AuthorsTable` → `authors`), also for an aliased association such as `Writers` with `className` `Authors`; a generic table is named after its database table. Every step of a dotted path is checked, and nested routes such as `/authors/1/articles` are covered. Without the authorization middleware, associations are embedded as before, and a `debug` message is logged with the `api` scope. Set `checkPermissions` to `false` to embed requested associations without the check.
+
+The check sends the request through the authorization service with the `ApiRbac::TARGET_ATTRIBUTE` request attribute, which names the service and action to check. `ApiRbac` and `CachedApiRbac` honour it; a custom request policy or rule that reads the `service` attribute sees the current service instead.
 
 <a name="nested-extension"></a>
 #### Nested
@@ -728,14 +766,16 @@ Appends CORS headers to the response (see [CORS](#cors)). Listens to `Action.bef
 <a name="crud-autocomplete-list"></a>
 #### CrudAutocompleteList
 
-Transforms an index query into an autocomplete list. When the request carries an `autocomplete_list` param, the query selects only the id + display fields.
+Transforms an index query into an autocomplete list. When the request carries a non-empty `autocomplete_list` param, the query selects only the primary key and the display field of the table.
 
 ```
-GET /api/articles?autocomplete_list=title
+GET /api/articles?autocomplete_list=1
 ```
 
 <a name="authentication-extension"></a>
 #### Authentication
+
+Deprecated in 14.0.0, removed in 15.0.0. Authentication runs in the `AuthenticationMiddleware`.
 
 Provides per-action authentication for the action layer:
 
@@ -815,7 +855,7 @@ How nesting works:
 - **`NestedExtension`** scopes every query by the parent foreign key — on `onFindEntities` / `onFindEntity` it adds `where([$parentIdName => $parentId])`, and on `onPatchEntity` it enforces the parent when patching.
 - **Parent resolution** — when the route's controller matches one of the parent's `innerServices`, the plugin resolves the child service through `ServiceRegistry`, calls `setParentService($parent)` on it, and the child exposes `getParentService()`. `innerServices` is populated automatically from the parent table's `HasMany` associations.
 - **HATEOAS** — nested index/view responses include a parent link (`authors:view`) pointing back to the parent resource.
-- **Arbitrary nesting depth** — because each level resolves a child service with its own parent, `/api/authors/1/articles/2/tags` works the same way.
+- **One level of nesting** — routes are registered for the HasMany associations of the service's own table (`/api/authors/1/articles`, `/api/authors/1/articles/2`). Deeper URLs such as `/api/authors/1/articles/2/tags` have no route.
 
 Use `getParentService()` inside actions when you need access to the parent record or its id.
 
@@ -897,12 +937,11 @@ The following authenticators are loaded:
 <a name="jwt-authentication"></a>
 ### JWT Authentication
 
-Enable JWT in your configuration:
+Set the JWT secrets in your configuration:
 
 ```php
 'Api' => [
     'Jwt' => [
-        'enabled' => true,
         'AccessToken' => [
             'lifetime' => 600,
             'secret' => env('JWT_SECRET'), // >= 512 bits for HS512
@@ -910,13 +949,14 @@ Enable JWT in your configuration:
         'RefreshToken' => [
             'lifetime' => 14 * 86400,
             'secret' => env('JWT_REFRESH_SECRET'),
+            'maxSessionLifetime' => null, // seconds from login or second factor, null = unlimited
         ],
     ],
 ],
 ```
 
 > [!IMPORTANT]
-> HS512 requires a signing key of **at least 512 bits** (64 bytes). Shorter secrets cause `Lcobucci\JWT\Signer\InvalidKeyProvided`.
+> HS512 requires a signing key of **at least 512 bits** (64 bytes). A shorter secret is refused with an `InvalidArgumentException` when a token is issued.
 
 Login issues both tokens:
 
@@ -936,7 +976,7 @@ POST /api/auth/jwt_login
         "username": "user-1",
         "access_token": "eyJ0eXAi...",
         "refresh_token": "eyJ0eXAi...",
-        "expired": "2026-08-15T12:00:00+00:00",
+        "expired": {"date": "2026-08-15 12:00:00.000000", "timezone_type": 3, "timezone": "UTC"},
         "enabled2FA": false,
         "enabledWebauthn": false,
         "enabledOtp": false
@@ -949,6 +989,10 @@ POST /api/auth/jwt_login
 
 Refresh tokens are persisted in the `jwt_refresh_tokens` table (upserted per `model` + `foreign_key`).
 
+Each refresh token carries an `auth_time` claim with the time of login, or of completing the second factor, and a refresh keeps it. Set `Api.Jwt.RefreshToken.maxSessionLifetime` to a positive number of seconds to refuse a refresh once that much time has passed since then, so the user must log in again. Access tokens issued by the last allowed refresh stay valid for up to `Api.Jwt.AccessToken.lifetime` longer. This also bounds how long a session keeps the 2FA state it had at login: a session that started before the user enabled 2FA, or a `/2fa` session after 2FA was disabled, ends at that limit. Refresh tokens issued before the `auth_time` claim existed never get one, so they are refused as soon as the setting is on, even if they were refreshed in the meantime.
+
+A refresh keeps the audience the session was issued with, so changing `App.fullBaseUrl` leaves existing sessions with an audience no scope accepts: users must log in again, or empty the `jwt_refresh_tokens` table.
+
 <a name="token-responses"></a>
 ### Token Responses
 
@@ -958,6 +1002,8 @@ The JWT `aud` claim depends on 2FA state:
 
 - Normal login → `Router::url('/', true)`.
 - 2FA-enabled login (`type = login` with 2FA active) → `Router::url('/2fa', true)` — this is what the RBAC `TwoFactorScope` checks.
+- Completing OTP or WebAuthn (`type = 2fa`) → `Router::url('/', true)`.
+- Refresh → the audience of the refresh token, unchanged.
 
 <a name="two-factor-authentication"></a>
 ## Two-Factor Authentication
@@ -980,7 +1026,7 @@ The JWT `aud` claim depends on 2FA state:
 <a name="one-time-passwords"></a>
 ### One-Time Passwords
 
-OTP uses `RobThree\Auth\TwoFactorAuth` (TOTP, base32 shared secret).
+OTP uses `RobThree\Auth\TwoFactorAuth` (TOTP, base32 shared secret). Install `robthree/twofactorauth` ^3.0.1 and a QR code provider, for example `endroid/qr-code` ^5.0 || ^6.0 for robthree's `EndroidQrCodeProvider`. `OneTimePasswordAuthenticator.qrcodeprovider` must not be null: the `cakedc/users` default config sets it, and without it every OTP action fails, including `otp_verify_check`.
 
 - `GET /api/auth/otp_verify` — returns the shared secret and a QR-code data URI (`secretDataUri`) until the secret is marked verified.
 - `POST /api/auth/otp_verify_check` — verifies a code against the secret and marks `secret_verified`.
@@ -995,7 +1041,9 @@ $checker->isRequired($user);                 // non-empty user && enabled
 <a name="webauthn"></a>
 ### Webauthn
 
-Webauthn registration and authentication are exposed through the `webauthn2fa_*` actions. The checker reads `Api.Webauthn2fa.enabled`; custom checkers can be injected via the `checker` config keys.
+Webauthn registration and authentication are exposed through the `webauthn2fa_*` actions. Install `web-auth/webauthn-lib` ^5.3.13 to use it. The checker reads `Api.Webauthn2fa.enabled`; custom checkers can be injected via the `checker` config keys.
+
+The relying party name and id come from `Api.Webauthn2fa.<domain>` (`appName`, `id`), and the keys are stored per domain in the user's `additional_data`. The domain is the host of the `Referer` header when the request has one (`app.example.com` → `app$example$com`), otherwise the domain of the request host without its subdomains (`app.example.com` → `example$com`), with dots replaced by `$`. A key registered under any domain counts as the user's registered second factor: the user cannot register another key, or OTP, under a different domain.
 
 <a name="rbac-scopes"></a>
 ### RBAC Scopes
@@ -1007,12 +1055,16 @@ Two RBAC rules gate 2FA flows (used inside permissions as `rule` entries):
 | `CakeDC\Api\Rbac\Rules\TwoFactorScope` | the JWT `aud` claim equals `Router::url('/2fa', true)` |
 | `CakeDC\Api\Rbac\Rules\TwoFactorPassedScope` | the JWT `aud` claim equals `Router::url('/', true)` |
 
-A typical permission grants the 2FA endpoints only to tokens whose audience is `/2fa`, and everything else to fully-verified tokens:
+A typical permission grants the 2FA endpoints (the status, OTP and WebAuthn actions) only to tokens whose audience is `/2fa`, and everything else to fully-verified tokens. Leave out the actions of a factor you do not offer:
 
 ```php
 return [
     'CakeDC/Auth.api_permissions' => [
-        ['role' => '*', 'service' => 'Auth', 'action' => ['OtpVerify', 'OtpVerifyCheck'], 'rule' => [
+        ['role' => '*', 'service' => 'Auth', 'action' => [
+            'TwoFactorAuth', 'OtpVerify', 'OtpVerifyCheck',
+            'Webauthn2fa', 'Webauthn2faRegisterOptions', 'Webauthn2faRegister',
+            'Webauthn2faAuthOptions', 'Webauthn2faAuth',
+        ], 'rule' => [
             'className' => \CakeDC\Api\Rbac\Rules\TwoFactorScope::class,
         ]],
         ['role' => '*', 'service' => '*', 'action' => '*', 'rule' => [
@@ -1056,13 +1108,15 @@ A permission entry is a plain array:
 | `action` | Action name(s); `*` matches any. |
 | `method` | HTTP method (`GET`, `POST`, …). |
 | `bypassAuth` | `true` → allow without authentication. |
-| `allowed` | Explicit `true`/`false`; defaults to `true`. |
+| `allowed` | `true`/`false` (defaults to `true`; needs an authenticated user), or a callable, `Rule` instance or `className` rule, which is also called without a user. |
 | `rule` | Callable, `Rule` instance, or `['className' => ..., 'options' => [...]]`. |
 | any other key | Matched against the user array (e.g. `'id' => 1`). |
 
 - Action names in config use **camelized** form (`MyAction`), matching the route's underscored `my_action`.
-- Keys prefixed with `*` are **inverted** (`'*service' => 'articles'` denies when the service is `articles`).
-- A permission missing both `service` and `action` is rejected (`cannot evaluate`).
+- A key prefixed with `*` is **inverted**: `'*service' => 'articles'` makes the rule apply to every service except `articles`. It does not deny `articles`; a later rule can still allow it.
+- A rule without `service` or without `action` (plain or `*`-prefixed), or with a `user` key, cannot be evaluated: it denies every request that reaches it, and the rules after it are not checked.
+- A rule applies when all its keys other than `allowed` and `bypassAuth` match; those two then give the result, and they are checked after the other keys wherever they appear.
+- A boolean `allowed` allows a request only when it has an authenticated user; `'bypassAuth' => true` allows it without one. A callable, a `Rule` instance or a `className` rule as the value of `allowed` or `bypassAuth` is called for every request the rule applies to, **also for one without a user** (`$user` is empty, `$role` is the default role), and its result is final. Such a check must test `$user` itself, or it opens the endpoint to everyone.
 
 <a name="rules"></a>
 ### Rules
@@ -1084,13 +1138,74 @@ A permission entry is a plain array:
 <a name="cached-rbac"></a>
 ### Cached RBAC
 
-For high-throughput applications, `CachedApiRbac` precomputes a permissions map (keyed by role → service) and stores it in the cache engine `_cakedc_api_auth_`:
+For high-throughput applications, `CachedApiRbac` precomputes a permissions map (role → service → positions of the rules) and stores it in the cache engine `_cakedc_api_auth_`:
 
 ```php
-use CakeDC\Api\Rbac\CachedApiRbac;
+<?php
+declare(strict_types=1);
 
-// Use CachedApiRbac as the RBAC adapter instead of ApiRbac
+namespace App;
+
+use Authorization\AuthorizationService;
+use Authorization\AuthorizationServiceInterface;
+use Authorization\Policy\MapResolver;
+use Authorization\Policy\OrmResolver;
+use Authorization\Policy\ResolverCollection;
+use Cake\Http\ServerRequest;
+use CakeDC\Api\ApiInitializer;
+use CakeDC\Api\Rbac\CachedApiRbac;
+use CakeDC\Auth\Policy\CollectionPolicy;
+use CakeDC\Auth\Policy\RbacPolicy;
+use Psr\Http\Message\ServerRequestInterface;
+
+class CachedApiInitializer extends ApiInitializer
+{
+    public function getAuthorizationService(ServerRequestInterface $request): AuthorizationServiceInterface
+    {
+        $map = new MapResolver();
+        $map->map(
+            ServerRequest::class,
+            new CollectionPolicy([
+                new RbacPolicy(['adapter' => new CachedApiRbac()]),
+            ])
+        );
+
+        return new AuthorizationService(new ResolverCollection([$map, new OrmResolver()]));
+    }
+}
 ```
+
+Point the authorization middleware at the new initializer in your `config/api.php`:
+
+```php
+'Api' => [
+    'Middleware' => [
+        // ...
+        'apiAuthorize' => [
+            'class' => AuthorizationMiddleware::class,
+            'request' => \App\CachedApiInitializer::class,
+            'params' => [
+                'unauthorizedHandler' => 'CakeDC/Api.ApiException',
+            ],
+        ],
+    ],
+],
+```
+
+and configure the cache engine, for example in `config/app.php`:
+
+```php
+'Cache' => [
+    '_cakedc_api_auth_' => [
+        'className' => FileEngine::class,
+        'prefix' => 'myapp_cakedc_api_auth_',
+        'path' => CACHE . 'persistent' . DS,
+        'duration' => '+1 hours',
+    ],
+],
+```
+
+The map is built once and read from the cache on the next requests. The map holds rule positions only: the rules, including the options of Rule objects and closures, are read from the current permissions list, so every cache engine works, File and Redis included. Its cache key depends on the rules, so a changed permissions list builds a new map; the old maps stay in the engine until they expire or you clear it (`bin/cake cache clear _cakedc_api_auth_`).
 
 > [!NOTE]
 > The cache engine name is currently hardcoded to `_cakedc_api_auth_`; configure that engine (or an Array engine in tests) before using `CachedApiRbac`.
@@ -1117,7 +1232,7 @@ return new AuthorizationService($resolver);
 What that gives you:
 
 - **`RbacPolicy`** evaluates every API request against the permissions (see [Authorization & Permissions](#authorization-permissions)); the `adapter` is the plugin's `ApiRbac`.
-- **Cached case** — swap the adapter for `CachedApiRbac`: it precomputes a permissions map (role → service → rules) once via `buildPermissionsMap()`, stores it under the `_cakedc_api_auth_` cache engine, and `checkPermissions()` walks the cached map instead of re-evaluating every rule — useful for high-traffic APIs.
+- **Cached case** — swap the adapter for `CachedApiRbac`: it precomputes a permissions map (role → service → rule positions) once via `buildPermissionsMap()`, stores it under the `_cakedc_api_auth_` cache engine, and `checkPermissions()` evaluates only the rules the map lists for the user's role and the service, in their order, instead of every rule — useful for high-traffic APIs.
 - **2FA-aware rules** — the same `RbacPolicy` accepts the plugin's `TwoFactorScope` / `TwoFactorPassedScope` rules for gating 2FA endpoints (see [RBAC Scopes](#rbac-scopes)).
 - Permissions load from `CakeDC/Auth.api_permissions` via `ApiConfigProvider`, with a sensible default when the config file is missing.
 
@@ -1152,9 +1267,11 @@ class ArticlesService extends BaseArticlesService
 ```
 
 > [!NOTE]
-> The version directory mirrors the version string (`v1` → `Service/v1`). An unresolvable version falls back to `FallbackService`. `Api.defaultVersion` provides the version used when none is given.
+> The version directory mirrors the version string (`v1` → `Service/v1`). A version without its own class is served by the unversioned class (`App\Service\ArticlesService`), and only when there is none by `FallbackService`. A URL without a version is served as `Api.defaultVersion` when it is set, and by the unversioned classes when it is not.
+>
+> Options: the default version, and a version without a service class of its own, read the unversioned `Api.Service.<service>` keys and the keys under the version (`Api.Service.v1.<service>`, `Api.Service.v1.default`). On a conflict the keys under the version win. In action options, list values such as `sortableFields` are joined; in service `options`, a key under the version replaces the unversioned key whole, an `Extension` list included. A version with its own service class reads only the keys under its version, unless it is the default version. `Api.Service.default` applies to all of them.
 
-`/api/describe` and `/api/list` also honor the version prefix when versioning is enabled.
+`/api/describe` and `/api/listing` also honor the version prefix when versioning is enabled.
 
 <a name="model-jwt-refresh-tokens"></a>
 ## Model & JWT Refresh Tokens
@@ -1164,7 +1281,7 @@ The plugin ships two ORM tables:
 | Table | Purpose |
 | --- | --- |
 | `jwt_refresh_tokens` | Persists refresh tokens (`model`, `foreign_key`, `token`, `expired`); the `token` is hidden from JSON serialization. |
-| `auth_store` | Stores serialized authentication state (used by the Webauthn adapters); the `store` column is typed as JSON. |
+| `auth_store` | Keeps the challenge of a WebAuthn registration or login between its two requests, under the bearer token; the `store` column is typed as JSON. |
 
 > [!NOTE]
 > `AuthStore`'s validator uses `scalar('store')`, so array payloads are rejected by the standard marshalling path — pass a scalar (e.g. a JSON string) or save with `['validate' => false]`.
@@ -1172,13 +1289,13 @@ The plugin ships two ORM tables:
 <a name="testing"></a>
 ## Testing
 
-The plugin ships an `IntegrationTestCase` that boots the real HTTP stack. The test application under `tests/App` provides sample services (`ArticlesService`, `PostsService`, `TagsService`) and fixtures.
+The plugin ships `CakeDC\Api\TestSuite\IntegrationTestCase`, which boots the real HTTP stack. The example below is a test of the plugin's own suite: `ConfigTrait`, `Settings`, the fixtures and the test application under `tests/App` (`ArticlesService`, `PostsService`) are not installed with the package. In your application, use your own fixtures and a `config/api.php`, which `sendRequest()` loads.
 
 ```php
 <?php
 declare(strict_types=1);
 
-namespace App\Test\TestCase;
+namespace CakeDC\Api\Test\TestCase;
 
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\Test\Settings;
@@ -1189,6 +1306,7 @@ class ArticlesApiTest extends IntegrationTestCase
     use ConfigTrait;
 
     protected array $fixtures = [
+        'plugin.CakeDC/Api.Users',
         'plugin.CakeDC/Api.Articles',
     ];
 
@@ -1212,7 +1330,7 @@ class ArticlesApiTest extends IntegrationTestCase
         $this->sendRequest('/articles', 'POST', ['title' => '']);
         $result = $this->getJsonResponse();
         $this->assertError($result, 422);
-        $this->assertErrorMessage($result, 'Validation failed');
+        $this->assertErrorMessage($result, 'Validation on Articles failed');
     }
 }
 ```
@@ -1240,12 +1358,17 @@ bin/cake service routes articles
 Output (as a console table):
 
 ```
-+--------------+-------------+------------------+----------+--------+----------+
-| Route name   | Method(s)   | URI template     | Service  | Action | Plugin   |
-+--------------+-------------+------------------+----------+--------+----------+
-|              | GET, POST   | /articles        | articles | index  |          |
-|              | GET, PUT, DELETE | /articles/:id | articles | view   |          |
-+--------------+-------------+------------------+----------+--------+----------+
++-------------------+------------+----------------+----------+----------+--------+
+| Route name        | Method(s)  | URI template   | Service  | Action   | Plugin |
++-------------------+------------+----------------+----------+----------+--------+
+| articles:view     | GET        | /articles/{id} | articles | view     |        |
+| articles:edit     | PUT, PATCH | /articles/{id} | articles | edit     |        |
+| articles:delete   | DELETE     | /articles/{id} | articles | delete   |        |
+| articles:describe | OPTIONS    | /articles/{id} | articles | describe |        |
+| articles:index    | GET        | /articles      | articles | index    |        |
+| articles:add      | POST       | /articles      | articles | add      |        |
+| articles:describe | OPTIONS    | /articles      | articles | describe |        |
++-------------------+------------+----------------+----------+----------+--------+
 ```
 
 Options:
@@ -1263,7 +1386,8 @@ The following components originate from the CakePHP 2/3 era. They are **kept** b
 
 | Component | Status |
 | --- | --- |
-| `CakeDC\Api\Service\Auth\Auth` (`allow`/`deny`) | Old Cake2-style auth layer. |
-| `Middleware\RequestHandlerMiddleware` | Deprecated no-op subclass of `BodyParserMiddleware`; use `BodyParserMiddleware` directly. |
+| `CakeDC\Api\Service\Auth\Auth` (`allow`/`deny`), `Action::$Auth` | Old Cake2-style auth layer. Deprecated in 14.0.0, removed in 15.0.0. `allow()` never controlled access; use `bypassAuth` rules in `api_permissions.php`. |
+| `CakeDC\Api\Service\Auth\AuthenticateTrait` | Used only by `Auth`. Deprecated in 14.0.0; use `Action::getIdentity()`. |
+| `CakeDC\Api\Service\Action\Extension\AuthenticationExtension` | Per-action authentication, duplicated by the `AuthenticationMiddleware`. Deprecated in 14.0.0. |
 
 Do not remove these without a major-version compatibility plan.

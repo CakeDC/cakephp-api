@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Action\Extension;
@@ -28,6 +28,7 @@ class SortExtension extends Extension implements EventListenerInterface
     /**
      * Default settings
      *
+     * - `order`: default order. It is applied after the request sort as a tie-breaker, or alone when the request has no valid sort field.
      * - `sortableFields`: allowed sort fields. When empty, only action table columns the entity does not hide are allowed.
      *
      * @var array
@@ -35,6 +36,7 @@ class SortExtension extends Extension implements EventListenerInterface
     protected array $_defaultConfig = [
         'sortField' => 'sort',
         'directionField' => 'direction',
+        'order' => [],
         'sortableFields' => [],
     ];
 
@@ -66,11 +68,15 @@ class SortExtension extends Extension implements EventListenerInterface
         }
         $data = $action->getData();
 
-        $sort = $this->sortField($action, $data[$this->getConfig('sortField')] ?? null);
+        $order = [];
+        $requested = $data[$this->getConfig('sortField')] ?? null;
+        $sort = $this->sortField($action, $requested);
         if ($sort !== null) {
-            $direction = $this->sortDirection($data[$this->getConfig('directionField')] ?? null);
-            $query->orderBy([$sort => $direction]);
+            $order[$sort] = $this->sortDirection($data[$this->getConfig('directionField')] ?? null);
+        } elseif ($requested !== null && $requested !== '') {
+            $this->logIgnoredSort([$this->ignoredSortField($requested)]);
         }
+        $this->order($query, $order, $action);
 
         $event->setResult($query);
     }

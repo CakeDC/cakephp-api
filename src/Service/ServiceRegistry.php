@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 namespace CakeDC\Api\Service;
 
@@ -20,7 +20,7 @@ class ServiceRegistry
     /**
      * LocatorInterface implementation instance.
      */
-    protected static ?\CakeDC\Api\Service\Locator\LocatorInterface $locator = null;
+    protected static ?LocatorInterface $locator = null;
 
     /**
      * Default LocatorInterface implementation class.
@@ -32,9 +32,9 @@ class ServiceRegistry
      *
      * @return \CakeDC\Api\Service\Locator\LocatorInterface
      */
-    public static function getServiceLocator(): \CakeDC\Api\Service\Locator\LocatorInterface
+    public static function getServiceLocator(): LocatorInterface
     {
-        if (!static::$locator instanceof \CakeDC\Api\Service\Locator\LocatorInterface) {
+        if (!static::$locator instanceof LocatorInterface) {
             static::$locator = new static::$defaultLocatorClass();
         }
 

@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2026, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service;
@@ -19,9 +19,9 @@ use CakeDC\Api\Exception\ValidationException;
 use CakeDC\Api\Test\Settings;
 use CakeDC\Api\TestSuite\TestCase;
 use DateTimeImmutable;
-use Lcobucci\JWT\Configuration;
-use Lcobucci\JWT\Signer\Hmac\Sha512;
-use Lcobucci\JWT\Signer\Key\InMemory;
+use Firebase\JWT\JWT;
+use Firebase\JWT\Key;
+use InvalidArgumentException;
 
 /**
  * Unit tests for the JWT token generation trait.
@@ -53,14 +53,17 @@ class JwtTokenTraitTest extends TestCase
         parent::tearDown();
     }
 
-    protected function decode(string $token): \Lcobucci\JWT\Token\Plain
+    /**
+     * Verifies an access token as the request pipeline does and returns its claims.
+     *
+     * @param string $token Access token.
+     * @return array<string, mixed>
+     */
+    protected function decode(string $token): array
     {
-        $config = Configuration::forSymmetricSigner(
-            new Sha512(),
-            InMemory::plainText('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789')
-        );
+        $key = new Key('0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 'HS512');
 
-        return $config->parser()->parse($token);
+        return (array)JWT::decode($token, $key);
     }
 
     public function testGenerateAccessTokenHasClaims(): void
@@ -69,12 +72,120 @@ class JwtTokenTraitTest extends TestCase
         $timestamp = new DateTimeImmutable('-1 second');
         $tokenString = $harness->generateAccessToken(['id' => 1], $timestamp, 'login');
         $this->assertIsString($tokenString);
-        $token = $this->decode($tokenString);
-        $this->assertSame('1', $token->claims()->get('sub'));
-        $this->assertSame(Router::url('/', true), $token->claims()->get('iss'));
-        $exp = $token->claims()->get('exp');
-        $this->assertInstanceOf(DateTimeImmutable::class, $exp);
-        $this->assertGreaterThan($timestamp, $exp);
+        $claims = $this->decode($tokenString);
+        $this->assertSame('1', $claims['sub']);
+        $this->assertSame(Router::url('/', true), $claims['iss']);
+        $this->assertEqualsWithDelta($timestamp->getTimestamp() + 600, $claims['exp'], 1.0);
+    }
+
+    /**
+     * Builds the token the plugin must issue, with nothing but PHP's own functions.
+     *
+     * @param string $payload The claims as the JSON text of the token.
+     * @param string $secret Signing secret.
+     * @return string
+     */
+    protected function expectedToken(string $payload, string $secret): string
+    {
+        $encode = static fn(string $raw): string => rtrim(strtr(base64_encode($raw), '+/', '-_'), '=');
+        $message = $encode('{"typ":"JWT","alg":"HS512"}') . '.' . $encode($payload);
+
+        return $message . '.' . $encode(hash_hmac('sha512', $message, $secret, true));
+    }
+
+    public function testAccessTokenIsTheSameTokenAsBefore14(): void
+    {
+        // the exact bytes that 13.x issued: header order, claim order, and dates with microseconds as floats
+        $timestamp = new DateTimeImmutable('2026-11-27 12:00:00.123456 UTC');
+        $url = Router::url('/', true);
+        $expected = $this->expectedToken(
+            '{"iss":"' . $url . '","iat":1795780800.123456,"aud":"' . $url . '","exp":1795781400.123456,"sub":"42"}',
+            (string)Configure::read('Api.Jwt.AccessToken.secret'),
+        );
+
+        $this->assertSame($expected, (new JwtTokenHarness())->generateAccessToken(['id' => 42], $timestamp, 'login'));
+    }
+
+    public function testRefreshTokenIsTheSameTokenAsBefore14(): void
+    {
+        $timestamp = new DateTimeImmutable('2026-11-27 12:00:00.123456 UTC');
+        $url = Router::url('/', true);
+        $expected = $this->expectedToken(
+            '{"iss":"' . $url . '","iat":1795780800.123456,"aud":"' . $url . '","exp":1796990400.123456,"sub":"'
+                . Settings::USER1 . '","auth_time":1795780800}',
+            (string)Configure::read('Api.Jwt.RefreshToken.secret'),
+        );
+
+        $token = (new JwtTokenHarness())->generateRefreshToken(['id' => Settings::USER1], $timestamp, 'login');
+        $this->assertSame($expected, $token);
+    }
+
+    public function testTokenDatesWithoutMicrosecondsAreIntegers(): void
+    {
+        $timestamp = new DateTimeImmutable('2026-11-27 12:00:00 UTC');
+        $url = Router::url('/', true);
+        $expected = $this->expectedToken(
+            '{"iss":"' . $url . '","iat":1795780800,"aud":"' . $url . '","exp":1795781400,"sub":"42"}',
+            (string)Configure::read('Api.Jwt.AccessToken.secret'),
+        );
+
+        $this->assertSame($expected, (new JwtTokenHarness())->generateAccessToken(['id' => 42], $timestamp, 'login'));
+    }
+
+    public function testTokenKeepsCharactersOutsideAsciiUnescaped(): void
+    {
+        $base = Router::fullBaseUrl();
+        Router::fullBaseUrl('http://żółw.example');
+        try {
+            $timestamp = new DateTimeImmutable('2026-11-27 12:00:00 UTC');
+            $expected = $this->expectedToken(
+                '{"iss":"http://żółw.example/","iat":1795780800,"aud":"http://żółw.example/","exp":1795781400,'
+                    . '"sub":"użytkownik"}',
+                (string)Configure::read('Api.Jwt.AccessToken.secret'),
+            );
+
+            $token = (new JwtTokenHarness())->generateAccessToken(['id' => 'użytkownik'], $timestamp, 'login');
+            $this->assertSame($expected, $token);
+        } finally {
+            Router::fullBaseUrl($base);
+        }
+    }
+
+    public function testIssuedTokenIsAcceptedByTheVerifierOfTheRequestPipeline(): void
+    {
+        // cakephp/authentication verifies bearer tokens with firebase/php-jwt
+        $token = (new JwtTokenHarness())->generateAccessToken(['id' => 42], new DateTimeImmutable('-1 second'), 'login');
+        $key = new Key((string)Configure::read('Api.Jwt.AccessToken.secret'), 'HS512');
+
+        $this->assertSame('42', JWT::decode((string)$token, $key)->sub);
+    }
+
+    public function testSecretShorterThan64BytesIsRefused(): void
+    {
+        // HS512 needs a key of 512 bits; a shorter one must never sign a token
+        Configure::write('Api.Jwt.AccessToken.secret', str_repeat('k', 63));
+
+        $this->expectException(InvalidArgumentException::class);
+        (new JwtTokenHarness())->generateAccessToken(['id' => 42], new DateTimeImmutable(), 'login');
+    }
+
+    public function testSecretOfExactly64BytesSigns(): void
+    {
+        // 64 bytes is the documented minimum, and what `openssl rand -hex 32` gives
+        $secret = str_repeat('k', 64);
+        Configure::write('Api.Jwt.AccessToken.secret', $secret);
+
+        $token = (new JwtTokenHarness())->generateAccessToken(['id' => 42], new DateTimeImmutable('-1 second'), 'login');
+
+        $this->assertSame('42', JWT::decode((string)$token, new Key($secret, 'HS512'))->sub);
+    }
+
+    public function testEmptySecretIsRefused(): void
+    {
+        Configure::write('Api.Jwt.RefreshToken.secret', '');
+
+        $this->expectException(InvalidArgumentException::class);
+        (new JwtTokenHarness())->generateRefreshToken(['id' => Settings::USER1], new DateTimeImmutable(), 'login');
     }
 
     public function testGenerateAccessTokenEmptyUserReturnsFalse(): void
@@ -98,61 +209,6 @@ class JwtTokenTraitTest extends TestCase
     }
 
     public function testGetAudienceFromPayload(): void
-    {
-        $harness = new JwtTokenHarness();
-        $this->assertSame('custom-audience', $harness->getAudience(['id' => 1], null, ['aud' => 'custom-audience']));
-    }
-
-    public function testGenerateTokenResponseShape(): void
-    {
-        $harness = new JwtTokenHarness();
-        $result = $harness->generateTokenResponse(['id' => 1, 'email' => 'a@b.c'], 'login');
-        $this->assertArrayHasKey('access_token', $result);
-        $this->assertArrayHasKey('refresh_token', $result);
-        $this->assertArrayHasKey('expired', $result);
-        $this->assertArrayHasKey('enabled2FA', $result);
-        $this->assertArrayHasKey('enabledWebauthn', $result);
-        $this->assertArrayHasKey('enabledOtp', $result);
-        $this->assertFalse($result['enabled2FA']);
-        $this->assertFalse($result['enabledOtp']);
-    }
-
-    public function testGenerateTokenResponse2faFlagsEnabled(): void
-    {
-        Configure::write('Api.2fa.enabled', true);
-        Configure::write('Api.OneTimePasswordAuthenticator.login', true);
-        $harness = new JwtTokenHarness();
-        $result = $harness->generateTokenResponse(['id' => 1], 'login');
-        $this->assertTrue($result['enabled2FA']);
-        $this->assertTrue($result['enabledOtp']);
-    }
-
-    public function testGenerateTokenResponseRemovesSensitiveUserFields(): void
-    {
-        $harness = new JwtTokenHarness();
-        $result = $harness->generateTokenResponse([
-            'id' => 1,
-            'secret' => 'should-be-removed',
-            'secret_verified' => true,
-        ], 'login');
-        $this->assertArrayNotHasKey('secret', $result);
-        $this->assertArrayNotHasKey('secret_verified', $result);
-    }
-
-    /**
-     * Returns the claims of a JWT without verifying it.
-     *
-     * @param string $token JWT.
-     * @return array
-     */
-    protected function claims(string $token): array
-    {
-        $parts = explode('.', $token);
-
-        return json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
-    }
-
-    public function testGetAudienceFromArrayPayload(): void
     {
         $harness = new JwtTokenHarness();
         $this->assertSame('custom-audience', $harness->getAudience(['id' => 1], null, ['aud' => 'custom-audience']));
@@ -224,7 +280,101 @@ class JwtTokenTraitTest extends TestCase
         $payload = (object)['aud' => Router::url('/2fa', true)];
         $result = $harness->generateRefreshTokenResponse(['id' => Settings::USER1], $payload);
 
-        $this->assertSame(Router::url('/2fa', true), $this->claims($result['access_token'])['aud']);
-        $this->assertSame(Router::url('/2fa', true), $this->claims($result['refresh_token'])['aud']);
+        $this->assertSame(Router::url('/2fa', true), $this->decode($result['access_token'])['aud']);
+        $refreshParts = explode('.', $result['refresh_token']);
+        $refreshClaims = json_decode(base64_decode(strtr($refreshParts[1], '-_', '+/')), true);
+        $this->assertSame(Router::url('/2fa', true), $refreshClaims['aud']);
+    }
+
+    public function testGenerateTokenResponseShape(): void
+    {
+        $harness = new JwtTokenHarness();
+        $result = $harness->generateTokenResponse(['id' => Settings::USER1, 'email' => 'a@b.c'], 'login');
+        $this->assertArrayHasKey('access_token', $result);
+        $this->assertArrayHasKey('refresh_token', $result);
+        $this->assertArrayHasKey('expired', $result);
+        $this->assertArrayHasKey('enabled2FA', $result);
+        $this->assertArrayHasKey('enabledWebauthn', $result);
+        $this->assertArrayHasKey('enabledOtp', $result);
+        $this->assertFalse($result['enabled2FA']);
+        $this->assertFalse($result['enabledOtp']);
+    }
+
+    public function testGenerateTokenResponse2faFlagsEnabled(): void
+    {
+        Configure::write('Api.2fa.enabled', true);
+        Configure::write('Api.OneTimePasswordAuthenticator.login', true);
+        $harness = new JwtTokenHarness();
+        $result = $harness->generateTokenResponse(['id' => Settings::USER1], 'login');
+        $this->assertTrue($result['enabled2FA']);
+        $this->assertTrue($result['enabledOtp']);
+    }
+
+    public function testGenerateTokenResponseRemovesSensitiveUserFields(): void
+    {
+        $harness = new JwtTokenHarness();
+        $result = $harness->generateTokenResponse([
+            'id' => Settings::USER1,
+            'secret' => 'should-be-removed',
+            'secret_verified' => true,
+        ], 'login');
+        $this->assertArrayNotHasKey('secret', $result);
+        $this->assertArrayNotHasKey('secret_verified', $result);
+    }
+
+    /**
+     * Decodes the claims of a token without verifying it.
+     *
+     * @param string $token JWT.
+     * @return array<string, mixed>
+     */
+    protected function refreshClaims(string $token): array
+    {
+        $parts = explode('.', $token);
+
+        return json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true);
+    }
+
+    public function testLoginStartsAuthTime(): void
+    {
+        $harness = new JwtTokenHarness();
+        $before = time();
+        $result = $harness->generateTokenResponse(['id' => Settings::USER1], 'login');
+        $authTime = $this->refreshClaims($result['refresh_token'])['auth_time'];
+
+        // login tokens are issued one second in the past
+        $this->assertGreaterThanOrEqual($before - 1, $authTime);
+        $this->assertLessThanOrEqual(time(), $authTime);
+    }
+
+    public function testRefreshKeepsPayloadAuthTime(): void
+    {
+        $harness = new JwtTokenHarness();
+        $payload = (object)['aud' => Router::url('/', true), 'auth_time' => 1000];
+        $result = $harness->generateRefreshTokenResponse(['id' => Settings::USER1], $payload);
+
+        $this->assertSame(1000, $this->refreshClaims($result['refresh_token'])['auth_time']);
+    }
+
+    public function testRefreshWithoutPayloadAuthTimeKeepsItMissing(): void
+    {
+        // a session from before auth_time existed must not get a fresh one, or enabling
+        // maxSessionLifetime later would never end it
+        $harness = new JwtTokenHarness();
+        $payload = (object)['aud' => Router::url('/', true)];
+        $result = $harness->generateRefreshTokenResponse(['id' => Settings::USER1], $payload);
+
+        $this->assertArrayNotHasKey('auth_time', $this->refreshClaims($result['refresh_token']));
+    }
+
+    public function testSecondFactorStartsAuthTime(): void
+    {
+        $harness = new JwtTokenHarness();
+        $before = time();
+        $result = $harness->generateTokenResponse(['id' => Settings::USER1], '2fa');
+        $authTime = $this->refreshClaims($result['refresh_token'])['auth_time'];
+
+        $this->assertGreaterThanOrEqual($before - 1, $authTime);
+        $this->assertLessThanOrEqual(time(), $authTime);
     }
 }

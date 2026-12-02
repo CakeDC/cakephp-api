@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service\Action;
@@ -34,7 +34,7 @@ class CrudEditActionTest extends TestCase
 
     public $response;
 
-    public ?\CakeDC\Api\Service\Action\CrudEditAction $Action = null;
+    public ?CrudEditAction $Action = null;
 
     /**
      * setUp method
@@ -107,6 +107,43 @@ class CrudEditActionTest extends TestCase
             'title' => 'New message',
         ]);
         $this->Action->execute();
+    }
+
+    /**
+     * validates() rejects data that breaks the update validation rules.
+     *
+     * @return void
+     */
+    public function testValidatesFailure(): void
+    {
+        $this->_initializeAction(1, [
+            'title' => '',
+        ]);
+
+        try {
+            $this->Action->validates();
+            $this->fail('ValidationException was expected');
+        } catch (ValidationException $validationException) {
+            $this->assertSame('Validation failed', $validationException->getMessage());
+            $this->assertSame(
+                ['title' => ['_empty' => 'This field cannot be left empty']],
+                $validationException->getValidationErrors(),
+            );
+        }
+    }
+
+    /**
+     * validates() accepts a partial update.
+     *
+     * @return void
+     */
+    public function testValidatesSuccess(): void
+    {
+        $this->_initializeAction(1, [
+            'body' => 'Changed body',
+        ]);
+
+        $this->assertTrue($this->Action->validates());
     }
 
     protected function _initializeAction($id, $post = []): void

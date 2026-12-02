@@ -2,21 +2,23 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Routing;
 
 use Cake\Http\ServerRequest;
 use Cake\Routing\Route\Route;
+use Cake\Routing\RouteBuilder;
 use Cake\Routing\RouteCollection;
 use Cake\Routing\Router;
+use Override;
 
 /**
  * Class ApiRouter
@@ -144,4 +146,25 @@ class ApiRouter extends Router
      * @var array<string>
      */
     protected static array $_defaultExtensions = [];
+
+    /**
+     * Create an ApiRouteBuilder for the provided path.
+     *
+     * @param string $path The path to set the builder to.
+     * @param array<string, mixed> $options The options for the builder
+     * @return \Cake\Routing\RouteBuilder
+     */
+    #[Override]
+    public static function createRouteBuilder(string $path, array $options = []): RouteBuilder
+    {
+        $options += [
+            'routeClass' => static::defaultRouteClass(),
+            'extensions' => static::$_defaultExtensions,
+        ];
+
+        return new ApiRouteBuilder(static::$_collection, $path, [], [
+            'routeClass' => $options['routeClass'],
+            'extensions' => $options['extensions'],
+        ]);
+    }
 }

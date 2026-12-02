@@ -2,24 +2,27 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Service\Renderer;
 
 use Cake\Core\Configure;
+use Cake\Http\Response;
+use Cake\Http\ServerRequest;
 use CakeDC\Api\Exception\UnauthenticatedException;
 use CakeDC\Api\Service\Action\Result;
 use CakeDC\Api\Service\FallbackService;
 use CakeDC\Api\Service\Renderer\JSendRenderer;
 use CakeDC\Api\Test\ConfigTrait;
 use CakeDC\Api\TestSuite\TestCase;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 class JSendRendererTest extends TestCase
 {
@@ -29,7 +32,7 @@ class JSendRendererTest extends TestCase
 
     public $request;
 
-    public ?\CakeDC\Api\Service\FallbackService $Service = null;
+    public ?FallbackService $Service = null;
 
     /**
      * setUp method
@@ -61,7 +64,7 @@ class JSendRendererTest extends TestCase
      */
     public function testRendererInitializeByClassName(): void
     {
-        $response = $this->createStub(\Cake\Http\Response::class);
+        $response = $this->createStub(Response::class);
 
         $this->_initializeRequest([], 'GET', ['response' => $response]);
         $serviceOptions = [
@@ -84,7 +87,7 @@ class JSendRendererTest extends TestCase
     {
         Configure::write('debug', false);
         $response = $this
-            ->getMockBuilder(\Cake\Http\Response::class)
+            ->getMockBuilder(Response::class)
             ->onlyMethods(['withStatus', 'withType', 'withStringBody'])
             ->getMock();
         $this->_initializeRequest([], 'GET', ['response' => $response]);
@@ -127,7 +130,7 @@ class JSendRendererTest extends TestCase
     public function testRendererError(): void
     {
         $response = $this
-            ->getMockBuilder(\Cake\Http\Response::class)
+            ->getMockBuilder(Response::class)
             ->onlyMethods(['withStatus', 'withType', 'withStringBody'])
             ->getMock();
 
@@ -157,5 +160,36 @@ class JSendRendererTest extends TestCase
             ->willReturn($response);
 
         $renderer->error($error);
+    }
+
+    /**
+     * @return array<string, array{string, bool}>
+     */
+    public static function acceptProvider(): array
+    {
+        return [
+            'application/json' => ['application/json', true],
+            'text/json' => ['text/json', true],
+            'text/javascript' => ['text/javascript', true],
+            'html only' => ['text/html', false],
+            'xml only' => ['application/xml', false],
+        ];
+    }
+
+    /**
+     * The renderer accepts requests asking for JSON or JavaScript.
+     */
+    #[DataProvider('acceptProvider')]
+    public function testAccept(string $accept, bool $expected): void
+    {
+        $request = new ServerRequest(['environment' => ['HTTP_ACCEPT' => $accept, 'REQUEST_METHOD' => 'GET']]);
+        $service = new FallbackService([
+            'service' => 'articles',
+            'request' => $request,
+            'rendererClass' => 'CakeDC/Api.JSend',
+        ]);
+        $renderer = $service->getRenderer();
+        $this->assertInstanceOf(JSendRenderer::class, $renderer);
+        $this->assertSame($expected, $renderer->accept());
     }
 }

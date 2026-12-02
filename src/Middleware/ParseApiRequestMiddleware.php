@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Middleware;
@@ -17,7 +17,9 @@ use Authentication\Authenticator\UnauthenticatedException;
 use Cake\Core\Configure;
 use Cake\Core\ContainerInterface;
 use Cake\Http\Response;
+use CakeDC\Api\Service\Action\Result;
 use CakeDC\Api\Service\ConfigReader;
+use CakeDC\Api\Service\Service;
 use CakeDC\Api\Service\ServiceRegistry;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
@@ -61,7 +63,7 @@ class ParseApiRequestMiddleware implements MiddlewareInterface
      */
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
     {
-        if (!$this->container instanceof \Cake\Core\ContainerInterface) {
+        if (!$this->container instanceof ContainerInterface) {
             $this->container = $request->getAttribute('container');
         }
         $prefix = Configure::read('Api.prefix');
@@ -95,11 +97,19 @@ class ParseApiRequestMiddleware implements MiddlewareInterface
      * @param array $matches Matches definition.
      * @return \Cake\Http\Response|\Psr\Http\Message\ResponseInterface
      */
-    protected function matchRequest(ServerRequestInterface $request, RequestHandlerInterface $handler, array $matches): \Psr\Http\Message\ResponseInterface|\Cake\Http\Response
-    {
+    protected function matchRequest(
+        ServerRequestInterface $request,
+        RequestHandlerInterface $handler,
+        array $matches,
+    ): ResponseInterface|Response {
         $service = null;
         $response = null;
         $version = $matches['version'] ?? null;
+        $defaultVersion = (string)Configure::read('Api.defaultVersion');
+        if ($version === null && Configure::read('Api.useVersioning') && $defaultVersion !== '') {
+            // a URL without a version is served as the default version, with its options
+            $version = (Configure::read('Api.versionPrefix') ?: 'v') . $defaultVersion;
+        }
         $serviceName = $matches['service'];
 
         $url = '/' . $serviceName;
@@ -120,7 +130,7 @@ class ParseApiRequestMiddleware implements MiddlewareInterface
                                       ->get($serviceName, $options);
             $result = $service->dispatchPrepareAction();
 
-            if ($result instanceof \CakeDC\Api\Service\Action\Result) {
+            if ($result instanceof Result) {
                 $response = $service->respond($result);
             } else {
                 $request = $request->withAttribute('service', $service);
@@ -128,7 +138,7 @@ class ParseApiRequestMiddleware implements MiddlewareInterface
                 return $handler->handle($request);
             }
         } catch (UnauthenticatedException $e) {
-            if ($service instanceof \CakeDC\Api\Service\Service) {
+            if ($service instanceof Service) {
                 $service->getResult()
                         ->setCode(401);
                 $service->getResult()
@@ -136,15 +146,18 @@ class ParseApiRequestMiddleware implements MiddlewareInterface
                 $response = $service->respond();
             }
         } catch (Exception $e) {
-            if ($service instanceof \CakeDC\Api\Service\Service) {
-                $service->getResult()
-                        ->setCode(400);
-                $service->getResult()
-                        ->setException($e);
-                $response = $service->respond();
+            if (!$service instanceof Service) {
+                // the service could not be built, so nothing can render the error as an API answer;
+                // pass it on, so that the application logs it and answers with its message
+                throw $e;
             }
+            $service->getResult()
+                    ->setCode(400);
+            $service->getResult()
+                    ->setException($e);
+            $response = $service->respond();
         }
-        if (!$response instanceof \Cake\Http\Response) {
+        if (!$response instanceof Response) {
             return (new Response())->withStatus(400);
         }
 

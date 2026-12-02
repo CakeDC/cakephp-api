@@ -86,14 +86,14 @@ class PublishAction extends CrudAction
 {
     public function execute(): mixed
     {
-        // $this->request->getParam('id')
+        // $this->getRoute()['id']
     }
 }
 ```
 
 > [!NOTE]
-> The `/api` base path and the version prefix are **config-driven**
-> (`Api.routeBase`, `Api.useVersioning`, `Api.versionPrefix`). Attribute paths are
+> The `/api` base path comes from the plugin routes (`config/routes.php`), and the
+> version prefix from `Api.useVersioning` and `Api.versionPrefix`. Attribute paths are
 > relative to the service resource and must not include `/api` or a version segment.
 
 Attribute routing is **fully optional** and composes with the existing actions map.
@@ -142,7 +142,7 @@ class ArticlesService extends FallbackService
 > [!TIP]
 > `ApiScope::path` only adds a sub-path **within** the service resource
 > (`/api/{service}/{scope}/{action}`). Use it for grouping actions, not for the
-> API or version base — those come from `Api.routeBase` / `Api.useVersioning`.
+> API or version base — those come from the plugin routes and `Api.useVersioning`.
 
 <a name="apiresource"></a>
 ### ApiResource
@@ -153,7 +153,7 @@ class ArticlesService extends FallbackService
 ```php
 use CakeDC\Api\Service\Attribute\ApiResource;
 
-#[ApiResource(only: ['index', 'view', 'featured'])]
+#[ApiResource(only: ['index', 'view', 'featured', 'featured_cors'])]
 class ArticlesService extends FallbackService
 {
 }
@@ -163,13 +163,16 @@ class ArticlesService extends FallbackService
 |---|---|---|
 | `path` | `string\|null` | Override the resource URL path. |
 | `only` | `array` | Limit which routes are generated (index/view/add/edit/delete + custom). |
-| `actions` | `array` | Map REST actions to custom action classes. |
-| `map` | `array` | Additional non-standard resource routes. |
-| `id` | `string` | Regex pattern for the resource identifier. |
+| `actions` | `array` | Rename REST actions, as the `actions` option of `$routes->resources()` (`['index' => 'list']`). |
+| `map` | `array` | Not applied: the service's own actions map replaces it. Declare extra routes with `ApiActions`. |
+| `id` | `string` | Regex pattern for the resource identifier. Default `[0-9]+`; set it (for example to a UUID pattern) when ids are not integers. |
 
 > [!WARNING]
-> `only` filters **all** resource routes, including actions declared via
-> `ApiActions`. List every custom action name in `only` when using both.
+> `only` filters **all** resource routes by action name: the CRUD routes, actions
+> declared via `ApiActions`, their CORS routes and the `describe` routes of
+> `FallbackService`. List every custom action name, add `<action>_cors` for each
+> action with `mapCors: true` (for example `featured_cors`), and add `describe` and
+> `describeId` to keep the OPTIONS describe routes.
 
 <a name="declaring-actions"></a>
 ## Declaring Actions
@@ -197,8 +200,8 @@ class ArticlesService extends FallbackService
 }
 ```
 
-Pass the action classes as an **array**. Each listed action class must carry at
-least one route attribute.
+Pass the action classes as an **array**; a single class name is accepted too.
+Each listed action class must carry at least one route attribute.
 
 <a name="apiroute-on-action-classes"></a>
 ### ApiRoute on Action Classes
@@ -246,8 +249,8 @@ These accept the same parameters as `#[ApiRoute]` except `method`.
 <a name="placeholders"></a>
 ### Placeholders
 
-`{placeholder}` segments in `path` become route params, read inside the action
-via `$this->request->getParam('name')` (or the `id` param for `CrudAction`):
+`{placeholder}` segments in `path` become route values, read inside the action
+via `$this->getRoute()['name']` (a `CrudAction` also has `getId()` for `id`):
 
 ```php
 #[ApiGet(action: 'view', path: '/{id}')]
@@ -255,7 +258,7 @@ class ViewAction extends CrudAction
 {
     public function execute(): mixed
     {
-        $id = $this->request->getParam('id');
+        $id = $this->getRoute()['id'];
     }
 }
 ```
@@ -278,8 +281,9 @@ Shared patterns can be set at the service level via `ApiScope`.
 <a name="pass"></a>
 ### Pass
 
-`pass` controls which placeholders are passed to the action as positional
-arguments. When omitted, placeholders are available as route params:
+`pass` sets which placeholders the route lists under `pass` in `getRoute()`,
+instead of the default `['id']`. Placeholders are always available by name in
+`getRoute()`:
 
 ```php
 #[ApiGet(action: 'view', path: '/{id}', pass: ['id'])]
@@ -317,7 +321,8 @@ Service-level attributes support class inheritance:
 
 - `#[ApiScope]` **stacks** — parent and child scope paths/defaults/patterns are
   concatenated/merged (parent first).
-- `#[ApiResource]` and `#[ApiActions]` on a child **override** the parent's.
+- `#[ApiResource]` on a child **overrides** the parent's.
+- `#[ApiActions]` lists **add up**: the child gets the parent's actions and its own.
 - Abstract service classes are skipped (their routes are only connected through
   concrete subclasses).
 
@@ -388,7 +393,7 @@ AttributeResolver::setConfig('default', [
 
 If you re-configure the resolver with a different `paths`/`basePath`/`excludePaths`
 (not just on boot), the cached collection is stale. Invalidate it before
-re-configuring, mirroring the Codex `CommandBus` pattern:
+re-configuring:
 
 ```php
 if (AttributeResolver::getConfig('default') !== null) {
@@ -414,6 +419,6 @@ All attributes live in the `CakeDC\Api\Service\Attribute` namespace.
 | `#[ApiScope]` | Service class | Yes | Path prefix, defaults, patterns. |
 | `#[ApiResource]` | Service class | No | REST resource route options. |
 
-Dependencies: `crustum/cakephp-attribute-resolver` (`^1.0`) drives attribute
+Dependencies: `crustum/cakephp-attribute-resolver` (`^1.0.3`) drives attribute
 discovery and caching; the connector requires a resolver configuration (see
 [Caching](#caching)).

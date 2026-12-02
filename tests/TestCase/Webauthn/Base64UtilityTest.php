@@ -2,19 +2,20 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2010 - 2023, Cake Development Corporation (https://www.cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2010 - 2023, Cake Development Corporation (https://www.cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Test\TestCase\Webauthn;
 
 use Cake\TestSuite\TestCase;
-use CakeDC\Users\Webauthn\Base64Utility;
+use CakeDC\Api\Webauthn\Base64Utility;
+use InvalidArgumentException;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use PHPUnit\Framework\Attributes\DataProvider;
 
@@ -78,5 +79,41 @@ class Base64UtilityTest extends TestCase
             //end with ==
             ['Rmlyc3QgTmFtZQ==', 'First Name'],
         ];
+    }
+
+    /**
+     * basicEncode keeps the padding on request and uses the URL safe alphabet.
+     *
+     * @return void
+     */
+    public function testBasicEncodeWithPadding(): void
+    {
+        $this->assertSame('Rmlyc3QgTmFtZQ==', Base64Utility::basicEncode('First Name', true));
+        $this->assertSame('Rmlyc3QgTmFtZQ', Base64Utility::basicEncode('First Name'));
+        $this->assertSame('-_8', Base64Utility::basicEncode("\xfb\xff"));
+        $this->assertSame("\xfb\xff", Base64Utility::basicDecode('-_8'));
+    }
+
+    /**
+     * basicDecode rejects data outside the base64 alphabet.
+     *
+     * @return void
+     */
+    public function testBasicDecodeInvalidData(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('Invalid data provided');
+        Base64Utility::basicDecode('not base64!');
+    }
+
+    /**
+     * complyEncodedNoPadding rejects invalid input as well.
+     *
+     * @return void
+     */
+    public function testComplyEncodedNoPaddingInvalidData(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        Base64Utility::complyEncodedNoPadding('*invalid*');
     }
 }

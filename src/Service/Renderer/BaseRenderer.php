@@ -2,13 +2,13 @@
 declare(strict_types=1);
 
 /**
- * Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
+ * Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
  *
  * Licensed under The MIT License
  * Redistributions of files must retain the above copyright notice.
  *
- * @copyright Copyright 2016 - 2019, Cake Development Corporation (http://cakedc.com)
- * @license MIT License (http://www.opensource.org/licenses/mit-license.php)
+ * @copyright Copyright 2016 - 2026, Cake Development Corporation (https://cakedc.com)
+ * @license MIT License (https://www.opensource.org/licenses/mit-license.php)
  */
 
 namespace CakeDC\Api\Service\Renderer;
@@ -16,6 +16,7 @@ namespace CakeDC\Api\Service\Renderer;
 use Cake\Core\Configure;
 use CakeDC\Api\Service\Action\Result;
 use CakeDC\Api\Service\Service;
+use CakeDC\Api\Utility\LegacyMemberGuard;
 use Exception;
 
 /**
@@ -26,7 +27,7 @@ abstract class BaseRenderer
     /**
      * Reference to the Service.
      */
-    protected ?\CakeDC\Api\Service\Service $service = null;
+    protected ?Service $service = null;
 
     /**
      * Constructor
@@ -35,6 +36,7 @@ abstract class BaseRenderer
      */
     public function __construct(Service $service)
     {
+        LegacyMemberGuard::check($this, LegacyMemberGuard::RENDERER);
         $this->service = $service;
     }
 
